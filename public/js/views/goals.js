@@ -1,0 +1,277 @@
+import { api } from '../api.js';
+import {
+  localTodayStr,
+  esc,
+  showToast,
+  openModal,
+  closeModal,
+  confirmAction,
+} from '../utils.js';
+
+const GOAL_CATEGORIES = [
+  'Career',
+  'Technical Skills',
+  'Education',
+  'Fitness',
+  'Financial',
+  'Personal Development',
+];
+
+function openGoalModal(goal, onSaved) {
+  const isEdit = Boolean(goal);
+  openModal(
+    isEdit ? 'Edit Long-Term Goal' : 'New Long-Term Goal',
+    `<form id="goal-form" class="form-stack">
+      <div class="form-group">
+        <label for="g-title">Goal Title *</label>
+        <input id="g-title" type="text" required value="${esc(goal?.title || '')}" placeholder="e.g. Become a Robotics Software Engineer" />
+      </div>
+      <div class="form-group">
+        <label for="g-desc">Description</label>
+        <textarea id="g-desc" placeholder="Why this matters &amp; definition of done">${esc(goal?.description || '')}</textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="g-cat">Category</label>
+          <select id="g-cat">
+            ${GOAL_CATEGORIES.map(
+              (c) => `<option value="${esc(c)}" ${goal?.category === c ? 'selected' : ''}>${esc(c)}</option>`
+            ).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="g-status">Status</label>
+          <select id="g-status">
+            <option value="active" ${!goal || goal.status === 'active' ? 'selected' : ''}>Active</option>
+            <option value="on_hold" ${goal?.status === 'on_hold' ? 'selected' : ''}>On Hold</option>
+            <option value="completed" ${goal?.status === 'completed' ? 'selected' : ''}>Completed</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="g-start">Start Date</label>
+          <input id="g-start" type="date" required value="${esc(goal?.start_date || localTodayStr())}" />
+        </div>
+        <div class="form-group">
+          <label for="g-target">Target Date</label>
+          <input id="g-target" type="date" value="${esc(goal?.target_date || '')}" />
+        </div>
+      </div>
+      <div id="g-error" class="form-error hidden"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn" id="g-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">${isEdit ? 'Save Goal' : 'Create Goal'}</button>
+      </div>
+    </form>`,
+    (body) => {
+      body.querySelector('#g-cancel').addEventListener('click', closeModal);
+      body.querySelector('#goal-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = body.querySelector('#g-error');
+        errEl.classList.add('hidden');
+        const payload = {
+          title: body.querySelector('#g-title').value.trim(),
+          description: body.querySelector('#g-desc').value.trim(),
+          category: body.querySelector('#g-cat').value,
+          status: body.querySelector('#g-status').value,
+          start_date: body.querySelector('#g-start').value,
+          target_date: body.querySelector('#g-target').value || null,
+        };
+        try {
+          if (isEdit) {
+            await api.updateGoal(goal.id, payload);
+            showToast('Goal updated', 'success');
+          } else {
+            await api.createGoal(payload);
+            showToast('Goal created', 'success');
+          }
+          closeModal();
+          await onSaved();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        }
+      });
+    }
+  );
+}
+
+function openMilestoneModal(goalId, onSaved) {
+  openModal(
+    'Add Milestone',
+    `<form id="ms-form" class="form-stack">
+      <div class="form-group">
+        <label for="ms-title">Milestone Title *</label>
+        <input id="ms-title" type="text" required placeholder="e.g. Complete C++ DSA preparation" />
+      </div>
+      <div class="form-group">
+        <label for="ms-desc">Description</label>
+        <textarea id="ms-desc" placeholder="Optional details"></textarea>
+      </div>
+      <div class="form-group">
+        <label for="ms-target">Target Date</label>
+        <input id="ms-target" type="date" />
+      </div>
+      <div id="ms-error" class="form-error hidden"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" class="btn" id="ms-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary">Add Milestone</button>
+      </div>
+    </form>`,
+    (body) => {
+      body.querySelector('#ms-cancel').addEventListener('click', closeModal);
+      body.querySelector('#ms-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errEl = body.querySelector('#ms-error');
+        errEl.classList.add('hidden');
+        try {
+          await api.addMilestone(goalId, {
+            title: body.querySelector('#ms-title').value.trim(),
+            description: body.querySelector('#ms-desc').value.trim(),
+            target_date: body.querySelector('#ms-target').value || null,
+          });
+          showToast('Milestone added', 'success');
+          closeModal();
+          await onSaved();
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        }
+      });
+    }
+  );
+}
+
+export async function renderGoals(container) {
+  container.innerHTML = '<div class="loading-state">Loading long-term goals…</div>';
+  try {
+    const data = await api.goals();
+
+    container.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1>My Goals</h1>
+          <p class="page-subtitle">Long-term ambitions measured by milestone completion</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="add-goal-btn">+ New Goal</button>
+      </div>
+
+      ${
+        data.goals.length === 0
+          ? '<div class="empty-state">No long-term goals yet. Create one and break it into measurable milestones.</div>'
+          : `<div class="item-list" style="gap:14px">
+              ${data.goals
+                .map(
+                  (g) => `
+                <section class="card">
+                  <div class="card-header">
+                    <div>
+                      <h2 class="card-title">${esc(g.title)}</h2>
+                      <div class="item-meta" style="margin-top:4px">
+                        <span class="badge">${esc(g.category)}</span>
+                        <span class="badge ${g.status === 'completed' ? 'badge-green' : ''}">${esc(g.status)}</span>
+                        ${g.target_date ? `<span class="mono">Target: ${esc(g.target_date)}</span>` : ''}
+                      </div>
+                    </div>
+                    <div style="display:flex;gap:4px">
+                      <button type="button" class="btn btn-sm" data-add-ms="${g.id}">+ Milestone</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-edit-goal="${g.id}">Edit</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-del-goal="${g.id}">Delete</button>
+                    </div>
+                  </div>
+                  ${g.description ? `<p class="muted" style="margin:0 0 12px">${esc(g.description)}</p>` : ''}
+                  <div style="margin-bottom:12px">
+                    <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
+                      <span>Progress</span>
+                      <span class="mono">${g.progress}% (${g.completedMilestones}/${g.totalMilestones} milestones)</span>
+                    </div>
+                    <div class="progress-track">
+                      <div class="progress-fill ${g.progress === 100 ? '' : 'accent'}" style="width:${g.progress}%"></div>
+                    </div>
+                  </div>
+                  <div class="item-list">
+                    ${
+                      g.milestones.length === 0
+                        ? '<div class="muted" style="font-size:12.5px">No milestones added yet.</div>'
+                        : g.milestones
+                            .map(
+                              (m) => `
+                          <div class="item-row ${m.completed ? 'completed' : ''}">
+                            <div class="item-left">
+                              <button type="button" class="check-btn ${m.completed ? 'checked' : ''}" data-toggle-ms="${g.id}:${m.id}" data-done="${m.completed}">
+                                ${m.completed ? '✓' : ''}
+                              </button>
+                              <div class="item-text">
+                                <div class="item-title">${esc(m.title)}</div>
+                                ${m.target_date ? `<div class="item-meta mono">Target: ${esc(m.target_date)}</div>` : ''}
+                              </div>
+                            </div>
+                            <button type="button" class="btn btn-ghost btn-sm" data-del-ms="${g.id}:${m.id}">✕</button>
+                          </div>`
+                            )
+                            .join('')
+                    }
+                  </div>
+                </section>`
+                )
+                .join('')}
+            </div>`
+      }
+    `;
+
+    container.querySelector('#add-goal-btn').addEventListener('click', () => {
+      openGoalModal(null, () => renderGoals(container));
+    });
+
+    container.querySelectorAll('[data-edit-goal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const goal = data.goals.find((g) => String(g.id) === btn.dataset.editGoal);
+        if (goal) openGoalModal(goal, () => renderGoals(container));
+      });
+    });
+
+    container.querySelectorAll('[data-del-goal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        confirmAction('Delete Goal', 'Delete this goal and all its milestones?', async () => {
+          await api.deleteGoal(btn.dataset.delGoal);
+          showToast('Goal deleted', 'success');
+          await renderGoals(container);
+        });
+      });
+    });
+
+    container.querySelectorAll('[data-add-ms]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openMilestoneModal(btn.dataset.addMs, () => renderGoals(container));
+      });
+    });
+
+    container.querySelectorAll('[data-toggle-ms]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const [goalId, msId] = btn.dataset.toggleMs.split(':');
+        const nextDone = btn.dataset.done !== 'true';
+        try {
+          await api.updateMilestone(goalId, msId, { completed: nextDone });
+          await renderGoals(container);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-del-ms]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const [goalId, msId] = btn.dataset.delMs.split(':');
+        try {
+          await api.deleteMilestone(goalId, msId);
+          await renderGoals(container);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+  } catch (err) {
+    container.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
+  }
+}

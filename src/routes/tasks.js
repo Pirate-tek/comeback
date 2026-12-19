@@ -1,0 +1,120 @@
+const express = require('express');
+const db = require('../db');
+const { authMiddleware } = require('../middleware/auth');
+const { isValidDateStr, todayUTC } = require('../utils/dates');
+
+const router = express.Router();
+router.use(authMiddleware);
+
+const VALID_PRIORITIES = ['high', 'medium', 'low'];
+const VALID_STATUSES = ['pending', 'completed'];
+
+router.get('/tasks', async (req, res) => {
+  try {
+    const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
+    const statusFilter = VALID_STATUSES.includes(req.query.status) ? req.query.status : null;
+
+    const sql = statusFilter
+      ? `SELECT * FROM tasks WHERE user_id = $1 AND status = $2
+         ORDER BY due_date ASC, CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, id DESC`
+      : `SELECT * FROM tasks WHERE user_id = $1
+         ORDER BY status ASC, due_date ASC, CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, id DESC`;
+
+    const tasks = statusFilter
+      ? await db.queryAll(sql, [req.userId, statusFilter])
+      : await db.queryAll(sql, [req.userId]);
+
+    res.json({ date: refDate, tasks });
+  } catch (err) {
+    console.error('Get tasks error:', err);
+    res.status(500).json({ error: 'Failed to load tasks' });
+  }
+});
+
+router.post('/tasks', async (req, res) => {
+  try {
+    const title = String(req.body.title || '').trim();
+    const description = String(req.body.description || '').trim();
+    const priority = VALID_PRIORITIES.includes(req.body.priority) ? req.body.priority : 'medium';
+    const dueDate = isValidDateStr(req.body.due_date) ? req.body.due_date : todayUTC();
+    const category = String(req.body.category || 'General').trim() || 'General';
+
+    if (!title) {
+      return res.status(400).json({ error: 'Task title is required' });
+    }
+
+    const task = await db.queryOne(
+      `INSERT INTO tasks (user_id, title, description, priority, due_date, category, status)
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending')
+       RETURNING *`,
+      [req.userId, title, description, priority, dueDate, category]
+    );
+
+    res.status(201).json({ task });
+  } catch (err) {
+    console.error('Create task error:', err);
+    res.status(500).json({ error: 'Failed to create task' });
+  }
+});
+
+router.patch('/tasks/:id', async (req, res) => {
+  try {
+    const task = await db.queryOne('SELECT * FROM tasks WHERE id = $1 AND user_id = $2', [
+      req.params.id,
+      req.userId,
+    ]);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    const title = req.body.title !== undefined ? String(req.body.title).trim() : task.title;
+    if (!title) return res.status(400).json({ error: 'Task title cannot be empty' });
+
+    const description =
+      req.body.description !== undefined ? String(req.body.description).trim() : task.description;
+    const priority = VALID_PRIORITIES.includes(req.body.priority)
+      ? req.body.priority
+      : task.priority;
+    const dueDate = isValidDateStr(req.body.due_date) ? req.body.due_date : task.due_date;
+    const category =
+      req.body.category !== undefined
+        ? String(req.body.category).trim() || 'General'
+        : task.category;
+    const status = VALID_STATUSES.includes(req.body.status) ? req.body.status : task.status;
+
+    const completedAt =
+      status === 'completed'
+        ? task.status === 'completed'
+          ? task.completed_at
+          : new Date().toISOString()
+        : null;
+
+    const updated = await db.queryOne(
+      `UPDATE tasks
+       SET title = $1, description = $2, priority = $3, due_date = $4, category = $5, status = $6,
+           completed_at = $7, updated_at = NOW()
+       WHERE id = $8 AND user_id = $9
+       RETURNING *`,
+      [title, description, priority, dueDate, category, status, completedAt, task.id, req.userId]
+    );
+
+    res.json({ task: updated });
+  } catch (err) {
+    console.error('Update task error:', err);
+    res.status(500).json({ error: 'Failed to update task' });
+  }
+});
+
+router.delete('/tasks/:id', async (req, res) => {
+  try {
+    const result = await db.query('DELETE FROM tasks WHERE id = $1 AND user_id = $2', [
+      req.params.id,
+      req.userId,
+    ]);
+    if (result.rowCount === 0) return res.status(404).json({ error: 'Task not found' });
+    res.json({ deleted: true });
+  } catch (err) {
+    console.error('Delete task error:', err);
+    res.status(500).json({ error: 'Failed to delete task' });
+  }
+});
+
+module.exports = router;
