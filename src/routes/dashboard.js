@@ -68,7 +68,9 @@ function getDayHabitSummary(habits, compMap, dateStr, includeArchivedIfCompleted
   }
 
   const strictScheduled = items.filter((i) =>
-    i.frequency_type === 'custom_weekly' ? i.completed : i.scheduled
+    i.frequency_type === 'custom_weekly' || i.frequency_type === 'custom_monthly'
+      ? i.completed
+      : i.scheduled
   );
   const denom = strictScheduled.length;
   const num = strictScheduled.filter((i) => i.completed).length;
@@ -198,7 +200,7 @@ router.get('/calendar', async (req, res) => {
 
       const customCompleted = allHabits.filter(
         (h) =>
-          h.frequency_type === 'custom_weekly' &&
+          (h.frequency_type === 'custom_weekly' || h.frequency_type === 'custom_monthly') &&
           h.start_date <= dateStr &&
           compMap.get(h.id)?.has(dateStr)
       );

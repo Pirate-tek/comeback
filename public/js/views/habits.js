@@ -8,13 +8,13 @@ import {
   confirmAction,
 } from '../utils.js';
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   'Learning',
   'Physical Fitness',
   'Career',
   'Personal Development',
   'Productivity',
-  'Other',
+  'General',
 ];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -27,13 +27,20 @@ function formatFreq(habit) {
     const days = (habit.frequency_days || []).map((d) => WEEKDAYS[d]).join(', ');
     return days || 'Specific days';
   }
+  if (habit.frequency_type === 'every_n_days') {
+    return `Every ${habit.interval_days || 2} days`;
+  }
+  if (habit.frequency_type === 'custom_monthly') {
+    return `${habit.monthly_target || 10}x / month`;
+  }
   return `${habit.weekly_target}x / week`;
 }
 
-function openHabitModal(habit, onSaved) {
+function openHabitModal(habit, { goals, existingCategories }, onSaved) {
   const isEdit = Boolean(habit);
   const freqType = habit?.frequency_type || 'daily';
   const freqDays = new Set(habit?.frequency_days || [1, 2, 3, 4, 5]);
+  const categories = [...new Set([...DEFAULT_CATEGORIES, ...existingCategories])];
 
   openModal(
     isEdit ? 'Edit Habit' : 'New Habit',
@@ -48,12 +55,11 @@ function openHabitModal(habit, onSaved) {
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label for="h-cat">Category</label>
-          <select id="h-cat">
-            ${CATEGORIES.map(
-              (c) => `<option value="${esc(c)}" ${habit?.category === c ? 'selected' : ''}>${esc(c)}</option>`
-            ).join('')}
-          </select>
+          <label for="h-cat">Category (type or choose)</label>
+          <input id="h-cat" type="text" list="habit-cat-list" value="${esc(habit?.category || 'General')}" placeholder="e.g. Deep Work, Health" />
+          <datalist id="habit-cat-list">
+            ${categories.map((c) => `<option value="${esc(c)}"></option>`).join('')}
+          </datalist>
         </div>
         <div class="form-group">
           <label for="h-start">Start Date</label>
@@ -61,11 +67,25 @@ function openHabitModal(habit, onSaved) {
         </div>
       </div>
       <div class="form-group">
+        <label for="h-goal">Linked Long-Term Goal (optional)</label>
+        <select id="h-goal">
+          <option value="">None</option>
+          ${goals
+            .map(
+              (g) =>
+                `<option value="${g.id}" ${Number(habit?.goal_id) === Number(g.id) ? 'selected' : ''}>${esc(g.title)}</option>`
+            )
+            .join('')}
+        </select>
+      </div>
+      <div class="form-group">
         <label for="h-freq">Frequency</label>
         <select id="h-freq">
           <option value="daily" ${freqType === 'daily' ? 'selected' : ''}>Daily</option>
           <option value="weekdays" ${freqType === 'weekdays' ? 'selected' : ''}>Specific Weekdays</option>
+          <option value="every_n_days" ${freqType === 'every_n_days' ? 'selected' : ''}>Every N Days</option>
           <option value="custom_weekly" ${freqType === 'custom_weekly' ? 'selected' : ''}>Custom Weekly Target</option>
+          <option value="custom_monthly" ${freqType === 'custom_monthly' ? 'selected' : ''}>Custom Monthly Target</option>
         </select>
       </div>
       <div id="h-weekdays-wrap" class="form-group ${freqType === 'weekdays' ? '' : 'hidden'}">
@@ -77,9 +97,17 @@ function openHabitModal(habit, onSaved) {
           ).join('')}
         </div>
       </div>
+      <div id="h-interval-wrap" class="form-group ${freqType === 'every_n_days' ? '' : 'hidden'}">
+        <label for="h-interval">Repeat every N days (2–30)</label>
+        <input id="h-interval" type="number" min="2" max="30" value="${habit?.interval_days || 2}" />
+      </div>
       <div id="h-weekly-wrap" class="form-group ${freqType === 'custom_weekly' ? '' : 'hidden'}">
         <label for="h-target">Times per week (1–7)</label>
         <input id="h-target" type="number" min="1" max="7" value="${habit?.weekly_target || 4}" />
+      </div>
+      <div id="h-monthly-wrap" class="form-group ${freqType === 'custom_monthly' ? '' : 'hidden'}">
+        <label for="h-monthly">Times per month (1–31)</label>
+        <input id="h-monthly" type="number" min="1" max="31" value="${habit?.monthly_target || 10}" />
       </div>
       <div id="h-error" class="form-error hidden"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px">
@@ -90,11 +118,15 @@ function openHabitModal(habit, onSaved) {
     (body) => {
       const freqSel = body.querySelector('#h-freq');
       const wdWrap = body.querySelector('#h-weekdays-wrap');
+      const intWrap = body.querySelector('#h-interval-wrap');
       const wkWrap = body.querySelector('#h-weekly-wrap');
+      const moWrap = body.querySelector('#h-monthly-wrap');
 
       freqSel.addEventListener('change', () => {
         wdWrap.classList.toggle('hidden', freqSel.value !== 'weekdays');
+        intWrap.classList.toggle('hidden', freqSel.value !== 'every_n_days');
         wkWrap.classList.toggle('hidden', freqSel.value !== 'custom_weekly');
+        moWrap.classList.toggle('hidden', freqSel.value !== 'custom_monthly');
       });
 
       body.querySelectorAll('.day-pill').forEach((pill) => {
@@ -110,15 +142,19 @@ function openHabitModal(habit, onSaved) {
         const selectedDays = [...body.querySelectorAll('.day-pill.active')].map((p) =>
           Number(p.dataset.day)
         );
+        const goalVal = body.querySelector('#h-goal').value;
 
         const payload = {
           name: body.querySelector('#h-name').value.trim(),
           description: body.querySelector('#h-desc').value.trim(),
-          category: body.querySelector('#h-cat').value,
+          category: body.querySelector('#h-cat').value.trim() || 'General',
+          goal_id: goalVal ? Number(goalVal) : null,
           start_date: body.querySelector('#h-start').value,
           frequency_type: freqSel.value,
           frequency_days: selectedDays,
+          interval_days: Number(body.querySelector('#h-interval').value) || 2,
           weekly_target: Number(body.querySelector('#h-target').value) || 4,
+          monthly_target: Number(body.querySelector('#h-monthly').value) || 10,
         };
 
         try {
@@ -148,11 +184,11 @@ async function openHistoryModal(habitId) {
       `<div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
          <div class="kpi-card">
            <div class="kpi-label">Current Streak</div>
-           <div class="kpi-value num">${data.streaks.currentStreak}d</div>
+           <div class="kpi-value num">${data.streaks.currentStreak}</div>
          </div>
          <div class="kpi-card">
            <div class="kpi-label">Longest Streak</div>
-           <div class="kpi-value num">${data.streaks.longestStreak}d</div>
+           <div class="kpi-value num">${data.streaks.longestStreak}</div>
          </div>
          <div class="kpi-card">
            <div class="kpi-label">Monthly Rate</div>
@@ -178,13 +214,18 @@ async function openHistoryModal(habitId) {
 export async function renderHabits(container) {
   container.innerHTML = '<div class="loading-state">Loading habits…</div>';
   try {
-    const data = await api.habits(selectedDate, showArchived);
+    const [data, goalsData] = await Promise.all([
+      api.habits(selectedDate, showArchived),
+      api.goals(),
+    ]);
+    const goals = goalsData.goals || [];
+    const existingCategories = data.habits.map((h) => h.category).filter(Boolean);
 
     container.innerHTML = `
       <div class="page-header">
         <div>
           <h1>Habits</h1>
-          <p class="page-subtitle">Date-specific tracking &amp; streak accountability</p>
+          <p class="page-subtitle">Date-specific tracking, custom schedules &amp; editable categories</p>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <input id="habit-date-picker" type="date" value="${esc(selectedDate)}" style="width:auto" />
@@ -215,12 +256,13 @@ export async function renderHabits(container) {
                     <div class="item-title">
                       ${esc(h.name)}
                       ${h.status === 'archived' ? '<span class="badge">Archived</span>' : ''}
+                      ${h.goal_title ? `<span class="badge badge-low">◎ ${esc(h.goal_title)}</span>` : ''}
                     </div>
                     <div class="item-meta">
                       <span>${esc(h.category)}</span>
                       <span>${esc(formatFreq(h))}</span>
                       <span>Streak: <strong class="num">${h.currentStreak}</strong> (Best: ${h.longestStreak})</span>
-                      <span>Week: ${h.weeklyRate ?? 0}%</span>
+                      <span>Month: ${h.monthlyRate ?? 0}%</span>
                     </div>
                   </div>
                 </div>
@@ -252,7 +294,7 @@ export async function renderHabits(container) {
     });
 
     container.querySelector('#add-habit-btn').addEventListener('click', () => {
-      openHabitModal(null, () => renderHabits(container));
+      openHabitModal(null, { goals, existingCategories }, () => renderHabits(container));
     });
 
     container.querySelectorAll('[data-toggle]').forEach((btn) => {
@@ -273,7 +315,7 @@ export async function renderHabits(container) {
     container.querySelectorAll('[data-edit]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const habit = data.habits.find((h) => String(h.id) === btn.dataset.edit);
-        if (habit) openHabitModal(habit, () => renderHabits(container));
+        if (habit) openHabitModal(habit, { goals, existingCategories }, () => renderHabits(container));
       });
     });
 

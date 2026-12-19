@@ -17,10 +17,16 @@ const VALID_CATEGORIES = [
 const VALID_STATUSES = ['active', 'completed', 'on_hold'];
 
 async function attachMilestones(goal) {
-  const milestones = await db.queryAll(
-    'SELECT * FROM goal_milestones WHERE goal_id = $1 ORDER BY sort_order ASC, id ASC',
-    [goal.id]
-  );
+  const [milestones, linkedHabits] = await Promise.all([
+    db.queryAll(
+      'SELECT * FROM goal_milestones WHERE goal_id = $1 ORDER BY sort_order ASC, id ASC',
+      [goal.id]
+    ),
+    db.queryAll(
+      "SELECT id, name, category, frequency_type, frequency_days, weekly_target, interval_days, monthly_target, start_date FROM habits WHERE goal_id = $1 AND status = 'active' ORDER BY id ASC",
+      [goal.id]
+    ),
+  ]);
 
   const total = milestones.length;
   const completedCount = milestones.filter((m) => m.completed === 1).length;
@@ -34,6 +40,7 @@ async function attachMilestones(goal) {
   return {
     ...goal,
     milestones: milestones.map((m) => ({ ...m, completed: m.completed === 1 })),
+    linkedHabits,
     completedMilestones: completedCount,
     totalMilestones: total,
     progress,

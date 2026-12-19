@@ -18,15 +18,20 @@ const {
 const router = express.Router();
 router.use(authMiddleware);
 
-const VALID_CATEGORIES = [
-  'Learning',
-  'Physical Fitness',
-  'Career',
-  'Personal Development',
-  'Productivity',
-  'Other',
-];
-const VALID_FREQ = ['daily', 'weekdays', 'custom_weekly'];
+const VALID_FREQ = ['daily', 'weekdays', 'custom_weekly', 'every_n_days', 'custom_monthly'];
+
+function normalizeCategory(raw) {
+  const s = String(raw || '').trim();
+  return s ? s.slice(0, 50) : 'General';
+}
+
+async function resolveGoalId(rawGoalId, userId) {
+  if (rawGoalId === null || rawGoalId === undefined || rawGoalId === '') return null;
+  const gid = parseInt(rawGoalId, 10);
+  if (!Number.isInteger(gid) || gid <= 0) return null;
+  const goal = await db.queryOne('SELECT id FROM goals WHERE id = $1 AND user_id = $2', [gid, userId]);
+  return goal ? goal.id : null;
+}
 
 async function getCompletionsMap(userId) {
   const rows = await db.queryAll(
@@ -70,8 +75,12 @@ router.get('/habits', async (req, res) => {
     const includeArchived = req.query.includeArchived === 'true';
 
     const sql = includeArchived
-      ? 'SELECT * FROM habits WHERE user_id = $1 ORDER BY status ASC, id DESC'
-      : "SELECT * FROM habits WHERE user_id = $1 AND status = 'active' ORDER BY id DESC";
+      ? `SELECT h.*, g.title AS goal_title FROM habits h
+         LEFT JOIN goals g ON g.id = h.goal_id
+         WHERE h.user_id = $1 ORDER BY h.status ASC, h.id DESC`
+      : `SELECT h.*, g.title AS goal_title FROM habits h
+         LEFT JOIN goals g ON g.id = h.goal_id
+         WHERE h.user_id = $1 AND h.status = 'active' ORDER BY h.id DESC`;
 
     const [habits, compMap] = await Promise.all([
       db.queryAll(sql, [req.userId]),
@@ -90,11 +99,12 @@ router.post('/habits', async (req, res) => {
   try {
     const name = String(req.body.name || '').trim();
     const description = String(req.body.description || '').trim();
-    const category = VALID_CATEGORIES.includes(req.body.category) ? req.body.category : 'Other';
+    const category = normalizeCategory(req.body.category);
     const frequencyType = VALID_FREQ.includes(req.body.frequency_type)
       ? req.body.frequency_type
       : 'daily';
     const startDate = isValidDateStr(req.body.start_date) ? req.body.start_date : todayUTC();
+    const goalId = await resolveGoalId(req.body.goal_id, req.userId);
 
     if (!name) {
       return res.status(400).json({ error: 'Habit name is required' });
@@ -102,6 +112,8 @@ router.post('/habits', async (req, res) => {
 
     let frequencyDays = [];
     let weeklyTarget = 7;
+    let intervalDays = 2;
+    let monthlyTarget = 10;
 
     if (frequencyType === 'weekdays') {
       const raw = Array.isArray(req.body.frequency_days) ? req.body.frequency_days : [1, 2, 3, 4, 5];
@@ -114,11 +126,15 @@ router.post('/habits', async (req, res) => {
       weeklyTarget = frequencyDays.length;
     } else if (frequencyType === 'custom_weekly') {
       weeklyTarget = Math.min(7, Math.max(1, parseInt(req.body.weekly_target, 10) || 3));
+    } else if (frequencyType === 'every_n_days') {
+      intervalDays = Math.min(30, Math.max(2, parseInt(req.body.interval_days, 10) || 2));
+    } else if (frequencyType === 'custom_monthly') {
+      monthlyTarget = Math.min(31, Math.max(1, parseInt(req.body.monthly_target, 10) || 10));
     }
 
     const created = await db.queryOne(
-      `INSERT INTO habits (user_id, name, description, category, frequency_type, frequency_days, weekly_target, start_date, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')
+      `INSERT INTO habits (user_id, name, description, category, frequency_type, frequency_days, weekly_target, interval_days, monthly_target, goal_id, start_date, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active')
        RETURNING *`,
       [
         req.userId,
@@ -128,6 +144,9 @@ router.post('/habits', async (req, res) => {
         frequencyType,
         JSON.stringify(frequencyDays),
         weeklyTarget,
+        intervalDays,
+        monthlyTarget,
+        goalId,
         startDate,
       ]
     );
@@ -152,9 +171,8 @@ router.patch('/habits/:id', async (req, res) => {
 
     const description =
       req.body.description !== undefined ? String(req.body.description).trim() : habit.description;
-    const category = VALID_CATEGORIES.includes(req.body.category)
-      ? req.body.category
-      : habit.category;
+    const category =
+      req.body.category !== undefined ? normalizeCategory(req.body.category) : habit.category;
     const frequencyType = VALID_FREQ.includes(req.body.frequency_type)
       ? req.body.frequency_type
       : habit.frequency_type;
@@ -163,9 +181,15 @@ router.patch('/habits/:id', async (req, res) => {
       req.body.status === 'active' || req.body.status === 'archived'
         ? req.body.status
         : habit.status;
+    const goalId =
+      req.body.goal_id !== undefined
+        ? await resolveGoalId(req.body.goal_id, req.userId)
+        : habit.goal_id;
 
     let frequencyDays = parseFrequencyDays(habit);
     let weeklyTarget = habit.weekly_target;
+    let intervalDays = habit.interval_days || 2;
+    let monthlyTarget = habit.monthly_target || 10;
 
     if (frequencyType === 'weekdays') {
       if (Array.isArray(req.body.frequency_days)) {
@@ -187,6 +211,18 @@ router.patch('/habits/:id', async (req, res) => {
         7,
         Math.max(1, parseInt(req.body.weekly_target, 10) || habit.weekly_target || 3)
       );
+    } else if (frequencyType === 'every_n_days') {
+      frequencyDays = [];
+      intervalDays = Math.min(
+        30,
+        Math.max(2, parseInt(req.body.interval_days, 10) || habit.interval_days || 2)
+      );
+    } else if (frequencyType === 'custom_monthly') {
+      frequencyDays = [];
+      monthlyTarget = Math.min(
+        31,
+        Math.max(1, parseInt(req.body.monthly_target, 10) || habit.monthly_target || 10)
+      );
     } else {
       frequencyDays = [];
       weeklyTarget = 7;
@@ -195,8 +231,9 @@ router.patch('/habits/:id', async (req, res) => {
     const updated = await db.queryOne(
       `UPDATE habits
        SET name = $1, description = $2, category = $3, frequency_type = $4, frequency_days = $5,
-           weekly_target = $6, start_date = $7, status = $8, updated_at = NOW()
-       WHERE id = $9 AND user_id = $10
+           weekly_target = $6, interval_days = $7, monthly_target = $8, goal_id = $9,
+           start_date = $10, status = $11, updated_at = NOW()
+       WHERE id = $12 AND user_id = $13
        RETURNING *`,
       [
         name,
@@ -205,6 +242,9 @@ router.patch('/habits/:id', async (req, res) => {
         frequencyType,
         JSON.stringify(frequencyDays),
         weeklyTarget,
+        intervalDays,
+        monthlyTarget,
+        goalId,
         startDate,
         status,
         habit.id,

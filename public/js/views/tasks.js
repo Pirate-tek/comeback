@@ -13,7 +13,7 @@ let statusFilter = 'all';
 function openTaskModal(task, onSaved) {
   const isEdit = Boolean(task);
   openModal(
-    isEdit ? 'Edit Task' : 'New Daily Task',
+    isEdit ? 'Edit ToDo' : 'New ToDo',
     `<form id="task-form" class="form-stack">
       <div class="form-group">
         <label for="t-title">Title *</label>
@@ -44,7 +44,7 @@ function openTaskModal(task, onSaved) {
       <div id="t-error" class="form-error hidden"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px">
         <button type="button" class="btn" id="t-cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary">${isEdit ? 'Save Task' : 'Create Task'}</button>
+        <button type="submit" class="btn btn-primary">${isEdit ? 'Save ToDo' : 'Create ToDo'}</button>
       </div>
     </form>`,
     (body) => {
@@ -99,16 +99,16 @@ export async function renderTasks(container) {
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1>Daily Tasks</h1>
+          <h1>ToDo</h1>
           <p class="page-subtitle">Specific outcomes organized by execution priority</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <select id="task-filter" style="width:auto">
-            <option value="all" ${statusFilter === 'all' ? 'selected' : ''}>All Tasks</option>
+            <option value="all" ${statusFilter === 'all' ? 'selected' : ''}>All ToDos</option>
             <option value="pending" ${statusFilter === 'pending' ? 'selected' : ''}>Pending</option>
             <option value="completed" ${statusFilter === 'completed' ? 'selected' : ''}>Completed</option>
           </select>
-          <button type="button" class="btn btn-primary btn-sm" id="add-task-btn">+ New Task</button>
+          <button type="button" class="btn btn-primary btn-sm" id="add-task-btn">+ New ToDo</button>
         </div>
       </div>
 

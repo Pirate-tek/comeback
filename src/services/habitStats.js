@@ -1,7 +1,9 @@
 const {
   addDays,
+  diffDays,
   getWeekday,
   getWeekRange,
+  getMonthRange,
   getDateRangeArray,
 } = require('../utils/dates');
 
@@ -22,7 +24,11 @@ function isHabitScheduledOnDate(habit, dateStr) {
     const days = parseFrequencyDays(habit);
     return days.includes(getWeekday(dateStr));
   }
-  // custom_weekly: flexible any day of the week
+  if (habit.frequency_type === 'every_n_days') {
+    const interval = Math.max(1, Number(habit.interval_days) || 2);
+    return diffDays(habit.start_date, dateStr) % interval === 0;
+  }
+  // custom_weekly / custom_monthly: flexible any day
   return true;
 }
 
@@ -31,6 +37,10 @@ function isHabitScheduledStrictly(habit, dateStr) {
   if (habit.frequency_type === 'daily') return true;
   if (habit.frequency_type === 'weekdays') {
     return parseFrequencyDays(habit).includes(getWeekday(dateStr));
+  }
+  if (habit.frequency_type === 'every_n_days') {
+    const interval = Math.max(1, Number(habit.interval_days) || 2);
+    return diffDays(habit.start_date, dateStr) % interval === 0;
   }
   return false;
 }
@@ -82,7 +92,50 @@ function computeHabitStreaks(habit, completedDatesSet, refDateStr) {
     return { currentStreak, longestStreak };
   }
 
-  // Daily or specific weekdays
+  if (habit.frequency_type === 'custom_monthly') {
+    const target = Math.max(1, Number(habit.monthly_target) || 1);
+    const startMonth = habit.start_date.slice(0, 7);
+    const endMonth = refDateStr.slice(0, 7);
+
+    const months = [];
+    let [y, m] = startMonth.split('-').map(Number);
+    while (`${y}-${String(m).padStart(2, '0')}` <= endMonth) {
+      const mStr = `${y}-${String(m).padStart(2, '0')}`;
+      const { start, end } = getMonthRange(mStr);
+      let count = 0;
+      for (const d of getDateRangeArray(start, end)) {
+        if (completedDatesSet.has(d)) count++;
+      }
+      months.push({ mStr, met: count >= target });
+      m++;
+      if (m > 12) {
+        m = 1;
+        y++;
+      }
+    }
+
+    let longestStreak = 0;
+    let run = 0;
+    for (const mo of months) {
+      if (mo.met) {
+        run++;
+        if (run > longestStreak) longestStreak = run;
+      } else {
+        run = 0;
+      }
+    }
+
+    let currentStreak = 0;
+    let idx = months.length - 1;
+    if (idx >= 0 && !months[idx].met) idx--;
+    while (idx >= 0 && months[idx].met) {
+      currentStreak++;
+      idx--;
+    }
+    return { currentStreak, longestStreak };
+  }
+
+  // Daily, specific weekdays, or every_n_days
   let longestStreak = 0;
   let run = 0;
   let cur = habit.start_date;
@@ -126,6 +179,15 @@ function computeHabitRate(habit, completedDatesSet, startDateStr, endDateStr) {
     const completed = days.filter((d) => completedDatesSet.has(d)).length;
     const weeksApprox = Math.max(1, days.length / 7);
     const scheduled = Math.max(1, Math.round(weeksApprox * (Number(habit.weekly_target) || 1)));
+    const rate = Math.min(100, Math.round((completed / scheduled) * 100));
+    return { completed, scheduled, rate };
+  }
+
+  if (habit.frequency_type === 'custom_monthly') {
+    const days = getDateRangeArray(effectiveStart, endDateStr);
+    const completed = days.filter((d) => completedDatesSet.has(d)).length;
+    const monthsApprox = Math.max(1, days.length / 30);
+    const scheduled = Math.max(1, Math.round(monthsApprox * (Number(habit.monthly_target) || 1)));
     const rate = Math.min(100, Math.round((completed / scheduled) * 100));
     return { completed, scheduled, rate };
   }

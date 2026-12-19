@@ -36,6 +36,11 @@ function addDays(dateStr, delta) {
   return formatDateUTC(dt);
 }
 
+function diffDays(startStr, endStr) {
+  const ms = parseDateUTC(endStr).getTime() - parseDateUTC(startStr).getTime();
+  return Math.round(ms / 86400000);
+}
+
 // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
 function getWeekday(dateStr) {
   return parseDateUTC(dateStr).getUTCDay();
@@ -78,6 +83,7 @@ module.exports = {
   parseDateUTC,
   formatDateUTC,
   addDays,
+  diffDays,
   getWeekday,
   getWeekRange,
   getMonthRange,

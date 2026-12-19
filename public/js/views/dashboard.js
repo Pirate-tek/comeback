@@ -24,7 +24,7 @@ export async function renderDashboard(container, { navigate }) {
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn btn-sm" id="dash-go-habits">+ Habit</button>
-          <button type="button" class="btn btn-primary btn-sm" id="dash-go-tasks">+ Task</button>
+          <button type="button" class="btn btn-primary btn-sm" id="dash-go-tasks">+ ToDo</button>
         </div>
       </div>
 
@@ -86,7 +86,7 @@ export async function renderDashboard(container, { navigate }) {
 
         <section class="card">
           <div class="card-header">
-            <h2 class="card-title">Today's Tasks &amp; Overdue</h2>
+            <h2 class="card-title">Today's ToDo &amp; Overdue</h2>
             <button type="button" class="btn btn-ghost btn-sm" data-nav="tasks">Manage →</button>
           </div>
           <div class="item-list" id="dash-tasks-list">

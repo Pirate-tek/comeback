@@ -17,6 +17,14 @@ const GOAL_CATEGORIES = [
   'Personal Development',
 ];
 
+function formatHabitFreq(h) {
+  if (h.frequency_type === 'daily') return 'Daily';
+  if (h.frequency_type === 'weekdays') return 'Weekdays';
+  if (h.frequency_type === 'every_n_days') return `Every ${h.interval_days || 2}d`;
+  if (h.frequency_type === 'custom_monthly') return `${h.monthly_target || 10}x/mo`;
+  return `${h.weekly_target || 3}x/wk`;
+}
+
 function openGoalModal(goal, onSaved) {
   const isEdit = Boolean(goal);
   openModal(
@@ -143,23 +151,117 @@ function openMilestoneModal(goalId, onSaved) {
   );
 }
 
+function openLinkHabitModal(goal, allHabits, onSaved) {
+  const unlinked = allHabits.filter((h) => Number(h.goal_id) !== Number(goal.id));
+  openModal(
+    `Link Habit to "${goal.title}"`,
+    `<div class="form-stack">
+      ${
+        unlinked.length > 0
+          ? `<form id="link-existing-form" class="form-stack">
+               <div class="form-group">
+                 <label for="lh-select">Select Existing Habit</label>
+                 <select id="lh-select">
+                   ${unlinked
+                     .map((h) => `<option value="${h.id}">${esc(h.name)} (${esc(h.category)})</option>`)
+                     .join('')}
+                 </select>
+               </div>
+               <button type="submit" class="btn btn-primary">Link Selected Habit</button>
+             </form>
+             <hr style="border:none;border-top:1px solid var(--border);margin:4px 0" />`
+          : ''
+      }
+      <form id="link-new-form" class="form-stack">
+        <div class="form-group">
+          <label for="nh-name">Or Create New Habit for This Goal</label>
+          <input id="nh-name" type="text" required placeholder="e.g. Solve 2 C++ problems daily" />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="nh-cat">Category</label>
+            <input id="nh-cat" type="text" value="${esc(goal.category)}" />
+          </div>
+          <div class="form-group">
+            <label for="nh-freq">Frequency</label>
+            <select id="nh-freq">
+              <option value="daily">Daily</option>
+              <option value="weekdays">Weekdays</option>
+              <option value="every_n_days">Every 2 Days</option>
+              <option value="custom_weekly">3x / Week</option>
+              <option value="custom_monthly">10x / Month</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button type="button" class="btn" id="lh-cancel">Cancel</button>
+          <button type="submit" class="btn">Create &amp; Link Habit</button>
+        </div>
+      </form>
+    </div>`,
+    (body) => {
+      body.querySelector('#lh-cancel').addEventListener('click', closeModal);
+      const existingForm = body.querySelector('#link-existing-form');
+      if (existingForm) {
+        existingForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const habitId = body.querySelector('#lh-select').value;
+          try {
+            await api.updateHabit(habitId, { goal_id: goal.id }, localTodayStr());
+            showToast('Habit linked to goal', 'success');
+            closeModal();
+            await onSaved();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      }
+
+      body.querySelector('#link-new-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const freq = body.querySelector('#nh-freq').value;
+        try {
+          await api.createHabit({
+            name: body.querySelector('#nh-name').value.trim(),
+            category: body.querySelector('#nh-cat').value.trim() || 'General',
+            frequency_type: freq,
+            frequency_days: freq === 'weekdays' ? [1, 2, 3, 4, 5] : [],
+            interval_days: 2,
+            weekly_target: 3,
+            monthly_target: 10,
+            goal_id: goal.id,
+            start_date: localTodayStr(),
+          });
+          showToast('Habit created & linked', 'success');
+          closeModal();
+          await onSaved();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+  );
+}
+
 export async function renderGoals(container) {
   container.innerHTML = '<div class="loading-state">Loading long-term goals…</div>';
   try {
-    const data = await api.goals();
+    const today = localTodayStr();
+    const [data, habitsData] = await Promise.all([api.goals(), api.habits(today, false)]);
+    const allHabits = habitsData.habits || [];
 
     container.innerHTML = `
       <div class="page-header">
         <div>
           <h1>My Goals</h1>
-          <p class="page-subtitle">Long-term ambitions measured by milestone completion</p>
+          <p class="page-subtitle">Long-term ambitions with milestones &amp; linked execution habits</p>
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="add-goal-btn">+ New Goal</button>
       </div>
 
       ${
         data.goals.length === 0
-          ? '<div class="empty-state">No long-term goals yet. Create one and break it into measurable milestones.</div>'
+          ? '<div class="empty-state">No long-term goals yet. Create one and break it into milestones &amp; habits.</div>'
           : `<div class="item-list" style="gap:14px">
               ${data.goals
                 .map(
@@ -174,8 +276,9 @@ export async function renderGoals(container) {
                         ${g.target_date ? `<span class="mono">Target: ${esc(g.target_date)}</span>` : ''}
                       </div>
                     </div>
-                    <div style="display:flex;gap:4px">
+                    <div style="display:flex;gap:4px;flex-wrap:wrap">
                       <button type="button" class="btn btn-sm" data-add-ms="${g.id}">+ Milestone</button>
+                      <button type="button" class="btn btn-sm" data-link-habit="${g.id}">+ Link Habit</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-edit-goal="${g.id}">Edit</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-del-goal="${g.id}">Delete</button>
                     </div>
@@ -183,14 +286,16 @@ export async function renderGoals(container) {
                   ${g.description ? `<p class="muted" style="margin:0 0 12px">${esc(g.description)}</p>` : ''}
                   <div style="margin-bottom:12px">
                     <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-                      <span>Progress</span>
+                      <span>Milestone Progress</span>
                       <span class="mono">${g.progress}% (${g.completedMilestones}/${g.totalMilestones} milestones)</span>
                     </div>
                     <div class="progress-track">
                       <div class="progress-fill ${g.progress === 100 ? '' : 'accent'}" style="width:${g.progress}%"></div>
                     </div>
                   </div>
-                  <div class="item-list">
+
+                  <div class="kpi-label" style="margin-bottom:6px">Milestones</div>
+                  <div class="item-list" style="margin-bottom:12px">
                     ${
                       g.milestones.length === 0
                         ? '<div class="muted" style="font-size:12.5px">No milestones added yet.</div>'
@@ -213,10 +318,27 @@ export async function renderGoals(container) {
                             .join('')
                     }
                   </div>
+
+                  <div class="kpi-label" style="margin-bottom:6px">Linked Habits (${(g.linkedHabits || []).length})</div>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px">
+                    ${
+                      !g.linkedHabits || g.linkedHabits.length === 0
+                        ? '<div class="muted" style="font-size:12.5px">No habits linked to this goal yet.</div>'
+                        : g.linkedHabits
+                            .map(
+                              (lh) => `
+                          <div class="badge badge-low" style="gap:6px;padding:4px 9px;font-size:12px">
+                            <span>${esc(lh.name)} · ${esc(formatHabitFreq(lh))}</span>
+                            <button type="button" data-unlink-habit="${lh.id}" title="Unlink habit" style="border:none;background:transparent;cursor:pointer;padding:0 2px;color:inherit">✕</button>
+                          </div>`
+                            )
+                            .join('')
+                    }
+                  </div>
                 </section>`
                 )
-                .join('')}
-            </div>`
+                .join('')
+            }</div>`
       }
     `;
 
@@ -244,6 +366,25 @@ export async function renderGoals(container) {
     container.querySelectorAll('[data-add-ms]').forEach((btn) => {
       btn.addEventListener('click', () => {
         openMilestoneModal(btn.dataset.addMs, () => renderGoals(container));
+      });
+    });
+
+    container.querySelectorAll('[data-link-habit]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const goal = data.goals.find((g) => String(g.id) === btn.dataset.linkHabit);
+        if (goal) openLinkHabitModal(goal, allHabits, () => renderGoals(container));
+      });
+    });
+
+    container.querySelectorAll('[data-unlink-habit]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api.updateHabit(btn.dataset.unlinkHabit, { goal_id: null }, today);
+          showToast('Habit unlinked', 'success');
+          await renderGoals(container);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
       });
     });
 
