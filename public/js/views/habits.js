@@ -20,6 +20,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 let selectedDate = localTodayStr();
 let showArchived = false;
+let showAllHabits = false;
 
 function formatFreq(habit) {
   if (habit.frequency_type === 'daily') return 'Daily';
@@ -217,22 +218,32 @@ export async function renderHabits(container) {
   container.innerHTML = '<div class="loading-state">Loading habits…</div>';
   try {
     const [data, goalsData] = await Promise.all([
-      api.habits(selectedDate, showArchived),
+      api.habits(selectedDate, showArchived || showAllHabits),
       api.goals(),
     ]);
     const goals = goalsData.goals || [];
     const existingCategories = data.habits.map((h) => h.category).filter(Boolean);
 
+    const visibleHabits = showAllHabits
+      ? data.habits
+      : data.habits.filter((h) => h.status === 'archived' || h.scheduledToday);
+
     container.innerHTML = `
       <div class="page-header">
         <div>
           <h1>Habits</h1>
-          <p class="page-subtitle">Date-specific tracking, custom schedules &amp; editable categories</p>
+          <p class="page-subtitle">
+            ${
+              showAllHabits
+                ? 'Showing all habits (unfiltered)'
+                : `Scheduled for ${esc(selectedDate)}`
+            }
+          </p>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <input id="habit-date-picker" type="date" value="${esc(selectedDate)}" style="width:auto" />
-          <button type="button" class="btn btn-sm" id="toggle-archived-btn">
-            ${showArchived ? 'Hide Archived' : 'Show Archived'}
+          <button type="button" class="btn btn-sm" id="toggle-archived-btn" title="Tap: toggle archived · Hold 5s: show all habits">
+            ${showAllHabits ? 'Exit All Habits' : showArchived ? 'Hide Archived' : 'Show Archived'}
           </button>
           <button type="button" class="btn btn-primary btn-sm" id="add-habit-btn">+ New Habit</button>
         </div>
@@ -240,9 +251,9 @@ export async function renderHabits(container) {
 
       <div class="item-list">
         ${
-          data.habits.length === 0
-            ? '<div class="empty-state">No habits found. Create your first habit to start tracking consistency.</div>'
-            : data.habits
+          visibleHabits.length === 0
+            ? '<div class="empty-state">No habits scheduled for this day. Create one or pick another date.</div>'
+            : visibleHabits
                 .map(
                   (h) => `
               <div class="item-row ${h.completedToday ? 'completed' : ''}">
@@ -290,8 +301,63 @@ export async function renderHabits(container) {
       }
     });
 
-    container.querySelector('#toggle-archived-btn').addEventListener('click', () => {
-      showArchived = !showArchived;
+    const archBtn = container.querySelector('#toggle-archived-btn');
+    let holdTimer = null;
+    let holdProgressTimer = null;
+    let longPressTriggered = false;
+    const defaultLabel = archBtn.textContent.trim();
+
+    const startHold = () => {
+      if (showAllHabits) return;
+      longPressTriggered = false;
+      const startedAt = Date.now();
+      holdProgressTimer = setInterval(() => {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed >= 400) {
+          const left = Math.max(1, Math.ceil((5000 - elapsed) / 1000));
+          archBtn.textContent = `Hold ${left}s…`;
+        }
+      }, 200);
+      holdTimer = setTimeout(() => {
+        clearInterval(holdProgressTimer);
+        longPressTriggered = true;
+        showAllHabits = true;
+        showToast('Showing all habits', 'success');
+        renderHabits(container);
+      }, 5000);
+    };
+
+    const cancelHold = () => {
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      if (holdProgressTimer) {
+        clearInterval(holdProgressTimer);
+        holdProgressTimer = null;
+      }
+      if (!longPressTriggered) {
+        archBtn.textContent = defaultLabel;
+      }
+    };
+
+    archBtn.addEventListener('mousedown', startHold);
+    archBtn.addEventListener('touchstart', startHold, { passive: true });
+    archBtn.addEventListener('mouseup', cancelHold);
+    archBtn.addEventListener('mouseleave', cancelHold);
+    archBtn.addEventListener('touchend', cancelHold);
+    archBtn.addEventListener('touchcancel', cancelHold);
+
+    archBtn.addEventListener('click', () => {
+      if (longPressTriggered) {
+        longPressTriggered = false;
+        return;
+      }
+      if (showAllHabits) {
+        showAllHabits = false;
+      } else {
+        showArchived = !showArchived;
+      }
       renderHabits(container);
     });
 
