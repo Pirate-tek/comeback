@@ -81,20 +81,22 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
       <div class="form-group">
         <label for="h-freq">Frequency</label>
         <select id="h-freq">
-          <option value="daily" ${freqType === 'daily' ? 'selected' : ''}>Daily</option>
-          <option value="weekdays" ${freqType === 'weekdays' ? 'selected' : ''}>Specific Weekdays</option>
+          <option value="daily" ${freqType === 'daily' ? 'selected' : ''}>Daily (Every Day)</option>
+          <option value="weekdays" ${freqType === 'weekdays' ? 'selected' : ''}>Custom Days (Pick Specific Days)</option>
           <option value="every_n_days" ${freqType === 'every_n_days' ? 'selected' : ''}>Every N Days</option>
-          <option value="custom_weekly" ${freqType === 'custom_weekly' ? 'selected' : ''}>Custom Weekly Target</option>
-          <option value="custom_monthly" ${freqType === 'custom_monthly' ? 'selected' : ''}>Custom Monthly Target</option>
+          <option value="custom_weekly" ${freqType === 'custom_weekly' ? 'selected' : ''}>Flexible Weekly Target</option>
+          <option value="custom_monthly" ${freqType === 'custom_monthly' ? 'selected' : ''}>Flexible Monthly Target</option>
         </select>
       </div>
       <div id="h-weekdays-wrap" class="form-group ${freqType === 'weekdays' ? '' : 'hidden'}">
-        <label>Select Days</label>
+        <label>Select Particular Days (e.g. Mon, Wed, Thu)</label>
         <div class="weekday-pills">
-          ${WEEKDAYS.map(
-            (lbl, idx) =>
-              `<button type="button" class="day-pill ${freqDays.has(idx) ? 'active' : ''}" data-day="${idx}">${lbl}</button>`
-          ).join('')}
+          ${[1, 2, 3, 4, 5, 6, 0]
+            .map(
+              (idx) =>
+                `<button type="button" class="day-pill ${freqDays.has(idx) ? 'active' : ''}" data-day="${idx}">${WEEKDAYS[idx]}</button>`
+            )
+            .join('')}
         </div>
       </div>
       <div id="h-interval-wrap" class="form-group ${freqType === 'every_n_days' ? '' : 'hidden'}">

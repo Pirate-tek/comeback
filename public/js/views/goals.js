@@ -17,9 +17,20 @@ const GOAL_CATEGORIES = [
   'Personal Development',
 ];
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 function formatHabitFreq(h) {
   if (h.frequency_type === 'daily') return 'Daily';
-  if (h.frequency_type === 'weekdays') return 'Weekdays';
+  if (h.frequency_type === 'weekdays') {
+    let days = h.frequency_days;
+    if (typeof days === 'string') {
+      try { days = JSON.parse(days); } catch { days = []; }
+    }
+    if (Array.isArray(days) && days.length > 0) {
+      return days.map((d) => WEEKDAYS[Number(d)]).filter(Boolean).join(', ');
+    }
+    return 'Custom Days';
+  }
   if (h.frequency_type === 'every_n_days') return `Every ${h.interval_days || 2}d`;
   if (h.frequency_type === 'custom_monthly') return `${h.monthly_target || 10}x/mo`;
   return `${h.weekly_target || 3}x/wk`;
@@ -186,11 +197,22 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
             <label for="nh-freq">Frequency</label>
             <select id="nh-freq">
               <option value="daily">Daily</option>
-              <option value="weekdays">Weekdays</option>
+              <option value="weekdays">Custom Days (Pick Days)</option>
               <option value="every_n_days">Every 2 Days</option>
               <option value="custom_weekly">3x / Week</option>
               <option value="custom_monthly">10x / Month</option>
             </select>
+          </div>
+        </div>
+        <div id="nh-weekdays-wrap" class="form-group hidden">
+          <label>Select Particular Days</label>
+          <div class="weekday-pills">
+            ${[1, 2, 3, 4, 5, 6, 0]
+              .map(
+                (idx) =>
+                  `<button type="button" class="day-pill ${idx >= 1 && idx <= 5 ? 'active' : ''}" data-day="${idx}">${WEEKDAYS[idx]}</button>`
+              )
+              .join('')}
           </div>
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px">
@@ -217,15 +239,27 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
         });
       }
 
+      const nhFreqSel = body.querySelector('#nh-freq');
+      const nhWdWrap = body.querySelector('#nh-weekdays-wrap');
+      nhFreqSel.addEventListener('change', () => {
+        nhWdWrap.classList.toggle('hidden', nhFreqSel.value !== 'weekdays');
+      });
+      body.querySelectorAll('#nh-weekdays-wrap .day-pill').forEach((pill) => {
+        pill.addEventListener('click', () => pill.classList.toggle('active'));
+      });
+
       body.querySelector('#link-new-form').addEventListener('submit', async (e) => {
         e.preventDefault();
-        const freq = body.querySelector('#nh-freq').value;
+        const freq = nhFreqSel.value;
+        const selectedDays = [...body.querySelectorAll('#nh-weekdays-wrap .day-pill.active')].map(
+          (p) => Number(p.dataset.day)
+        );
         try {
           await api.createHabit({
             name: body.querySelector('#nh-name').value.trim(),
             category: body.querySelector('#nh-cat').value.trim() || 'General',
             frequency_type: freq,
-            frequency_days: freq === 'weekdays' ? [1, 2, 3, 4, 5] : [],
+            frequency_days: freq === 'weekdays' ? selectedDays : [],
             interval_days: 2,
             weekly_target: 3,
             monthly_target: 10,
