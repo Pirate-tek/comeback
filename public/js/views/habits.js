@@ -54,18 +54,9 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
         <label for="h-desc">Description</label>
         <textarea id="h-desc" placeholder="Optional details">${esc(habit?.description || '')}</textarea>
       </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="h-cat">Category (type or choose)</label>
-          <input id="h-cat" type="text" list="habit-cat-list" value="${esc(habit?.category || 'General')}" placeholder="e.g. Deep Work, Health" />
-          <datalist id="habit-cat-list">
-            ${categories.map((c) => `<option value="${esc(c)}"></option>`).join('')}
-          </datalist>
-        </div>
-        <div class="form-group">
-          <label for="h-start">Start Date</label>
-          <input id="h-start" type="date" required value="${esc(habit?.start_date || localTodayStr())}" />
-        </div>
+      <div class="form-group">
+        <label for="h-start">Start Date</label>
+        <input id="h-start" type="date" required value="${esc(habit?.start_date || localTodayStr())}" />
       </div>
       <div class="form-group">
         <label for="h-goal">Linked Long-Term Goal (optional)</label>
@@ -150,7 +141,6 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
         const payload = {
           name: body.querySelector('#h-name').value.trim(),
           description: body.querySelector('#h-desc').value.trim(),
-          category: body.querySelector('#h-cat').value.trim() || 'General',
           goal_id: goalVal ? Number(goalVal) : null,
           start_date: body.querySelector('#h-start').value,
           frequency_type: freqSel.value,
@@ -380,7 +370,6 @@ export async function renderHabits(container) {
                       ${h.swappedTask ? `<span class="badge badge-medium">⇄ Swapped: ${esc(h.swappedTask.title)}</span>` : ''}
                     </div>
                     <div class="item-meta">
-                      <span>${esc(h.category)}</span>
                       <span>${esc(formatFreq(h))}</span>
                       <span>Streak: <strong class="num">${h.currentStreak}</strong> (Best: ${h.longestStreak})</span>
                       <span>Month: ${h.monthlyRate ?? 0}%</span>

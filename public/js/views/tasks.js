@@ -37,10 +37,6 @@ function openTaskModal(task, onSaved) {
           <input id="t-due" type="date" required value="${esc(task?.due_date || localTodayStr())}" />
         </div>
       </div>
-      <div class="form-group">
-        <label for="t-cat">Category</label>
-        <input id="t-cat" type="text" value="${esc(task?.category || 'General')}" placeholder="General, Career, Study…" />
-      </div>
       <div id="t-error" class="form-error hidden"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px">
         <button type="button" class="btn" id="t-cancel">Cancel</button>
@@ -58,7 +54,6 @@ function openTaskModal(task, onSaved) {
           description: body.querySelector('#t-desc').value.trim(),
           priority: body.querySelector('#t-priority').value,
           due_date: body.querySelector('#t-due').value,
-          category: body.querySelector('#t-cat').value.trim() || 'General',
         };
         try {
           if (isEdit) {
@@ -138,7 +133,6 @@ export async function renderTasks(container) {
                                 <div class="item-text">
                                   <div class="item-title">${esc(t.title)}</div>
                                   <div class="item-meta">
-                                    <span>${esc(t.category)}</span>
                                     <span class="mono" style="${isOverdue ? 'color:var(--amber)' : ''}">
                                       Due: ${esc(t.due_date)}${isOverdue ? ' (Overdue)' : ''}
                                     </span>

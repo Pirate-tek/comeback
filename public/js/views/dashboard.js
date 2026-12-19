@@ -75,7 +75,6 @@ export async function renderDashboard(container, { navigate }) {
                           ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
                         </div>
                         <div class="item-meta">
-                          <span>${esc(h.category)}</span>
                           <span>Streak: ${h.currentStreak}d</span>
                         </div>
                       </div>

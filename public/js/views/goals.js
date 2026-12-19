@@ -49,23 +49,13 @@ function openGoalModal(goal, onSaved) {
         <label for="g-desc">Description</label>
         <textarea id="g-desc" placeholder="Why this matters &amp; definition of done">${esc(goal?.description || '')}</textarea>
       </div>
-      <div class="form-row">
-        <div class="form-group">
-          <label for="g-cat">Category</label>
-          <select id="g-cat">
-            ${GOAL_CATEGORIES.map(
-              (c) => `<option value="${esc(c)}" ${goal?.category === c ? 'selected' : ''}>${esc(c)}</option>`
-            ).join('')}
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="g-status">Status</label>
-          <select id="g-status">
-            <option value="active" ${!goal || goal.status === 'active' ? 'selected' : ''}>Active</option>
-            <option value="on_hold" ${goal?.status === 'on_hold' ? 'selected' : ''}>On Hold</option>
-            <option value="completed" ${goal?.status === 'completed' ? 'selected' : ''}>Completed</option>
-          </select>
-        </div>
+      <div class="form-group">
+        <label for="g-status">Status</label>
+        <select id="g-status">
+          <option value="active" ${!goal || goal.status === 'active' ? 'selected' : ''}>Active</option>
+          <option value="on_hold" ${goal?.status === 'on_hold' ? 'selected' : ''}>On Hold</option>
+          <option value="completed" ${goal?.status === 'completed' ? 'selected' : ''}>Completed</option>
+        </select>
       </div>
       <div class="form-row">
         <div class="form-group">
@@ -92,7 +82,6 @@ function openGoalModal(goal, onSaved) {
         const payload = {
           title: body.querySelector('#g-title').value.trim(),
           description: body.querySelector('#g-desc').value.trim(),
-          category: body.querySelector('#g-cat').value,
           status: body.querySelector('#g-status').value,
           start_date: body.querySelector('#g-start').value,
           target_date: body.querySelector('#g-target').value || null,
@@ -173,9 +162,9 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
                <div class="form-group">
                  <label for="lh-select">Select Existing Habit</label>
                  <select id="lh-select">
-                   ${unlinked
-                     .map((h) => `<option value="${h.id}">${esc(h.name)} (${esc(h.category)})</option>`)
-                     .join('')}
+                  ${unlinked
+                    .map((h) => `<option value="${h.id}">${esc(h.name)}</option>`)
+                    .join('')}
                  </select>
                </div>
                <button type="submit" class="btn btn-primary">Link Selected Habit</button>
@@ -188,21 +177,15 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
           <label for="nh-name">Or Create New Habit for This Goal</label>
           <input id="nh-name" type="text" required placeholder="e.g. Solve 2 C++ problems daily" />
         </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="nh-cat">Category</label>
-            <input id="nh-cat" type="text" value="${esc(goal.category)}" />
-          </div>
-          <div class="form-group">
-            <label for="nh-freq">Frequency</label>
-            <select id="nh-freq">
-              <option value="daily">Daily</option>
-              <option value="weekdays">Custom Days (Pick Days)</option>
-              <option value="every_n_days">Every 2 Days</option>
-              <option value="custom_weekly">3x / Week</option>
-              <option value="custom_monthly">10x / Month</option>
-            </select>
-          </div>
+        <div class="form-group">
+          <label for="nh-freq">Frequency</label>
+          <select id="nh-freq">
+            <option value="daily">Daily</option>
+            <option value="weekdays">Custom Days (Pick Days)</option>
+            <option value="every_n_days">Every 2 Days</option>
+            <option value="custom_weekly">3x / Week</option>
+            <option value="custom_monthly">10x / Month</option>
+          </select>
         </div>
         <div id="nh-weekdays-wrap" class="form-group hidden">
           <label>Select Particular Days</label>
@@ -257,7 +240,6 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
         try {
           await api.createHabit({
             name: body.querySelector('#nh-name').value.trim(),
-            category: body.querySelector('#nh-cat').value.trim() || 'General',
             frequency_type: freq,
             frequency_days: freq === 'weekdays' ? selectedDays : [],
             interval_days: 2,
@@ -305,7 +287,6 @@ export async function renderGoals(container) {
                     <div>
                       <h2 class="card-title">${esc(g.title)}</h2>
                       <div class="item-meta" style="margin-top:4px">
-                        <span class="badge">${esc(g.category)}</span>
                         <span class="badge ${g.status === 'completed' ? 'badge-green' : ''}">${esc(g.status)}</span>
                         ${g.target_date ? `<span class="mono">Target: ${esc(g.target_date)}</span>` : ''}
                       </div>
