@@ -72,11 +72,11 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
         <select id="h-goal">
           <option value="">None</option>
           ${goals
-            .map(
-              (g) =>
-                `<option value="${g.id}" ${Number(habit?.goal_id) === Number(g.id) ? 'selected' : ''}>${esc(g.title)}</option>`
-            )
-            .join('')}
+      .map(
+        (g) =>
+          `<option value="${g.id}" ${Number(habit?.goal_id) === Number(g.id) ? 'selected' : ''}>${esc(g.title)}</option>`
+      )
+      .join('')}
         </select>
       </div>
       <div class="form-group">
@@ -93,11 +93,11 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
         <label>Select Particular Days (e.g. Mon, Wed, Thu)</label>
         <div class="weekday-pills">
           ${[1, 2, 3, 4, 5, 6, 0]
-            .map(
-              (idx) =>
-                `<button type="button" class="day-pill ${freqDays.has(idx) ? 'active' : ''}" data-day="${idx}">${WEEKDAYS[idx]}</button>`
-            )
-            .join('')}
+      .map(
+        (idx) =>
+          `<button type="button" class="day-pill ${freqDays.has(idx) ? 'active' : ''}" data-day="${idx}">${WEEKDAYS[idx]}</button>`
+      )
+      .join('')}
         </div>
       </div>
       <div id="h-interval-wrap" class="form-group ${freqType === 'every_n_days' ? '' : 'hidden'}">
@@ -179,6 +179,116 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
   );
 }
 
+async function openSwapModal(habit, dateStr, onSaved) {
+  try {
+    const tasksRes = await api.tasks(dateStr);
+    const availableTasks = (tasksRes.tasks || []).filter(
+      (t) => t.status === 'pending' || t.due_date === dateStr
+    );
+
+    openModal(
+      `Swap "${habit.name}" (${dateStr})`,
+      `<div class="form-stack">
+        <p class="muted" style="margin:0;font-size:13px">
+          Replace this habit for <strong>${esc(dateStr)}</strong> with a ToDo item. Completing that ToDo will automatically count this habit as completed for the day.
+        </p>
+        ${
+          habit.swappedTask
+            ? `<div class="item-row" style="justify-content:space-between">
+                 <span>Currently swapped with: <strong>${esc(habit.swappedTask.title)}</strong></span>
+                 <button type="button" class="btn btn-danger btn-sm" id="unswap-btn">Remove Swap</button>
+               </div>`
+            : ''
+        }
+        ${
+          availableTasks.length > 0
+            ? `<form id="swap-existing-form" class="form-stack">
+                 <div class="form-group">
+                   <label for="swap-task-sel">Choose Existing ToDo</label>
+                   <select id="swap-task-sel">
+                     ${availableTasks
+                       .map(
+                         (t) =>
+                           `<option value="${t.id}" ${habit.swappedTask?.id === t.id ? 'selected' : ''}>${esc(t.title)} (${esc(t.priority)})</option>`
+                       )
+                       .join('')}
+                   </select>
+                 </div>
+                 <button type="submit" class="btn btn-primary">Swap with Selected ToDo</button>
+               </form>
+               <hr style="border:none;border-top:1px solid var(--border);margin:4px 0" />`
+            : ''
+        }
+        <form id="swap-new-form" class="form-stack">
+          <div class="form-group">
+            <label for="swap-new-title">Or Create New ToDo for ${esc(dateStr)}</label>
+            <input id="swap-new-title" type="text" required placeholder="e.g. Urgent assignment / deployment" />
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn" id="swap-cancel">Cancel</button>
+            <button type="submit" class="btn">Create ToDo &amp; Swap</button>
+          </div>
+        </form>
+      </div>`,
+      (body) => {
+        body.querySelector('#swap-cancel').addEventListener('click', closeModal);
+
+        const unswapBtn = body.querySelector('#unswap-btn');
+        if (unswapBtn) {
+          unswapBtn.addEventListener('click', async () => {
+            try {
+              await api.swapHabit(habit.id, dateStr, null);
+              showToast('Swap removed', 'success');
+              closeModal();
+              await onSaved();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+        }
+
+        const existingForm = body.querySelector('#swap-existing-form');
+        if (existingForm) {
+          existingForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const taskId = Number(body.querySelector('#swap-task-sel').value);
+            try {
+              await api.swapHabit(habit.id, dateStr, taskId);
+              showToast('Habit swapped with ToDo', 'success');
+              closeModal();
+              await onSaved();
+            } catch (err) {
+              showToast(err.message, 'error');
+            }
+          });
+        }
+
+        body.querySelector('#swap-new-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const title = body.querySelector('#swap-new-title').value.trim();
+          if (!title) return;
+          try {
+            const created = await api.createTask({
+              title,
+              priority: 'high',
+              due_date: dateStr,
+              category: habit.category || 'General',
+            });
+            await api.swapHabit(habit.id, dateStr, created.task.id);
+            showToast('ToDo created & swapped', 'success');
+            closeModal();
+            await onSaved();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      }
+    );
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
 async function openHistoryModal(habitId) {
   try {
     const data = await api.habitHistory(habitId, selectedDate);
@@ -200,13 +310,12 @@ async function openHistoryModal(habitId) {
        </div>
        <div class="form-group">
          <label>Recent Completions (Last 60 Days)</label>
-         ${
-           data.completedDates.length === 0
-             ? '<p class="muted">No completions recorded yet.</p>'
-             : `<div style="display:flex;flex-wrap:wrap;gap:6px">${data.completedDates
-                 .map((d) => `<span class="badge badge-green mono">${esc(d)}</span>`)
-                 .join('')}</div>`
-         }
+         ${data.completedDates.length === 0
+        ? '<p class="muted">No completions recorded yet.</p>'
+        : `<div style="display:flex;flex-wrap:wrap;gap:6px">${data.completedDates
+          .map((d) => `<span class="badge badge-green mono">${esc(d)}</span>`)
+          .join('')}</div>`
+      }
        </div>`
     );
   } catch (err) {
@@ -233,11 +342,10 @@ export async function renderHabits(container) {
         <div>
           <h1>Habits</h1>
           <p class="page-subtitle">
-            ${
-              showAllHabits
-                ? 'Showing all habits (unfiltered)'
-                : `Scheduled for ${esc(selectedDate)}`
-            }
+            ${showAllHabits
+        ? 'Showing all habits (unfiltered)'
+        : `Scheduled for ${esc(selectedDate)}`
+      }
           </p>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -250,12 +358,11 @@ export async function renderHabits(container) {
       </div>
 
       <div class="item-list">
-        ${
-          visibleHabits.length === 0
-            ? '<div class="empty-state">No habits scheduled for this day. Create one or pick another date.</div>'
-            : visibleHabits
-                .map(
-                  (h) => `
+        ${visibleHabits.length === 0
+        ? '<div class="empty-state">No habits scheduled for this day. Create one or pick another date.</div>'
+        : visibleHabits
+          .map(
+            (h) => `
               <div class="item-row ${h.completedToday ? 'completed' : ''}">
                 <div class="item-left">
                   <button type="button"
@@ -270,6 +377,7 @@ export async function renderHabits(container) {
                       ${esc(h.name)}
                       ${h.status === 'archived' ? '<span class="badge">Archived</span>' : ''}
                       ${h.goal_title ? `<span class="badge badge-low">◎ ${esc(h.goal_title)}</span>` : ''}
+                      ${h.swappedTask ? `<span class="badge badge-medium">⇄ Swapped: ${esc(h.swappedTask.title)}</span>` : ''}
                     </div>
                     <div class="item-meta">
                       <span>${esc(h.category)}</span>
@@ -279,7 +387,8 @@ export async function renderHabits(container) {
                     </div>
                   </div>
                 </div>
-                <div style="display:flex;gap:4px;flex-shrink:0">
+                <div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap">
+                  ${h.status !== 'archived' ? `<button type="button" class="btn btn-ghost btn-sm" data-swap="${h.id}">Swap</button>` : ''}
                   <button type="button" class="btn btn-ghost btn-sm" data-history="${h.id}">History</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-edit="${h.id}">Edit</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-archive="${h.id}" data-status="${h.status}">
@@ -288,9 +397,9 @@ export async function renderHabits(container) {
                   <button type="button" class="btn btn-ghost btn-sm" data-delete="${h.id}">Delete</button>
                 </div>
               </div>`
-                )
-                .join('')
-        }
+          )
+          .join('')
+      }
       </div>
     `;
 
@@ -373,6 +482,13 @@ export async function renderHabits(container) {
         } catch (err) {
           showToast(err.message, 'error');
         }
+      });
+    });
+
+    container.querySelectorAll('[data-swap]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const habit = data.habits.find((h) => String(h.id) === btn.dataset.swap);
+        if (habit) openSwapModal(habit, selectedDate, () => renderHabits(container));
       });
     });
 

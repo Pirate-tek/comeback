@@ -96,6 +96,22 @@ router.patch('/tasks/:id', async (req, res) => {
       [title, description, priority, dueDate, category, status, completedAt, task.id, req.userId]
     );
 
+    // Sync any habit swaps referencing this ToDo
+    const swaps = await db.queryAll(
+      'SELECT habit_id, date FROM habit_swaps WHERE task_id = $1 AND user_id = $2',
+      [task.id, req.userId]
+    );
+    const compVal = status === 'completed' ? 1 : 0;
+    for (const sw of swaps) {
+      await db.query(
+        `INSERT INTO habit_completions (habit_id, user_id, date, completed)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT (habit_id, date)
+         DO UPDATE SET completed = $4, completed_at = NOW()`,
+        [sw.habit_id, req.userId, sw.date, compVal]
+      );
+    }
+
     res.json({ task: updated });
   } catch (err) {
     console.error('Update task error:', err);

@@ -46,7 +46,22 @@ async function getCompletionsMap(userId) {
   return map;
 }
 
-function enrichHabit(habit, completedSet, refDate) {
+async function getSwapsForDate(userId, dateStr) {
+  const rows = await db.queryAll(
+    `SELECT hs.habit_id, hs.task_id, t.title, t.status
+     FROM habit_swaps hs
+     JOIN tasks t ON t.id = hs.task_id
+     WHERE hs.user_id = $1 AND hs.date = $2`,
+    [userId, dateStr]
+  );
+  const map = new Map();
+  for (const r of rows) {
+    map.set(r.habit_id, { id: r.task_id, title: r.title, status: r.status });
+  }
+  return map;
+}
+
+function enrichHabit(habit, completedSet, refDate, swapInfo = null) {
   const set = completedSet || new Set();
   const streaks = computeHabitStreaks(habit, set, refDate);
   const week = getWeekRange(refDate);
@@ -66,6 +81,7 @@ function enrichHabit(habit, completedSet, refDate) {
     weeklyCompleted: weekly.completed,
     weeklyScheduled: weekly.scheduled,
     monthlyRate: monthly.rate,
+    swappedTask: swapInfo,
   };
 }
 
@@ -82,12 +98,13 @@ router.get('/habits', async (req, res) => {
          LEFT JOIN goals g ON g.id = h.goal_id
          WHERE h.user_id = $1 AND h.status = 'active' ORDER BY h.id DESC`;
 
-    const [habits, compMap] = await Promise.all([
+    const [habits, compMap, swapMap] = await Promise.all([
       db.queryAll(sql, [req.userId]),
       getCompletionsMap(req.userId),
+      getSwapsForDate(req.userId, refDate),
     ]);
 
-    const enriched = habits.map((h) => enrichHabit(h, compMap.get(h.id), refDate));
+    const enriched = habits.map((h) => enrichHabit(h, compMap.get(h.id), refDate, swapMap.get(h.id) || null));
     res.json({ date: refDate, habits: enriched });
   } catch (err) {
     console.error('Get habits error:', err);
@@ -323,6 +340,60 @@ router.post('/habits/:id/toggle', async (req, res) => {
   } catch (err) {
     console.error('Toggle habit error:', err);
     res.status(500).json({ error: 'Failed to toggle habit' });
+  }
+});
+
+router.post('/habits/:id/swap', async (req, res) => {
+  try {
+    const habit = await db.queryOne('SELECT * FROM habits WHERE id = $1 AND user_id = $2', [
+      req.params.id,
+      req.userId,
+    ]);
+    if (!habit) return res.status(404).json({ error: 'Habit not found' });
+
+    const dateStr = isValidDateStr(req.body.date) ? req.body.date : todayUTC();
+    const taskId = req.body.task_id ? parseInt(req.body.task_id, 10) : null;
+
+    if (!taskId) {
+      await db.query('DELETE FROM habit_swaps WHERE habit_id = $1 AND date = $2 AND user_id = $3', [
+        habit.id,
+        dateStr,
+        req.userId,
+      ]);
+      return res.json({ date: dateStr, swappedTask: null });
+    }
+
+    const task = await db.queryOne('SELECT * FROM tasks WHERE id = $1 AND user_id = $2', [
+      taskId,
+      req.userId,
+    ]);
+    if (!task) return res.status(404).json({ error: 'ToDo item not found' });
+
+    await db.query(
+      `INSERT INTO habit_swaps (user_id, habit_id, task_id, date)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (habit_id, date)
+       DO UPDATE SET task_id = EXCLUDED.task_id`,
+      [req.userId, habit.id, task.id, dateStr]
+    );
+
+    if (task.status === 'completed') {
+      await db.query(
+        `INSERT INTO habit_completions (habit_id, user_id, date, completed)
+         VALUES ($1, $2, $3, 1)
+         ON CONFLICT (habit_id, date)
+         DO UPDATE SET completed = 1, completed_at = NOW()`,
+        [habit.id, req.userId, dateStr]
+      );
+    }
+
+    res.json({
+      date: dateStr,
+      swappedTask: { id: task.id, title: task.title, status: task.status },
+    });
+  } catch (err) {
+    console.error('Swap habit error:', err);
+    res.status(500).json({ error: 'Failed to swap habit' });
   }
 });
 

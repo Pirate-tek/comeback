@@ -95,6 +95,16 @@ async function ensureSchema() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS habit_swaps (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        habit_id INTEGER NOT NULL REFERENCES habits(id) ON DELETE CASCADE,
+        task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        date TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        UNIQUE (habit_id, date)
+      );
+
       CREATE INDEX IF NOT EXISTS idx_habits_user ON habits(user_id, status);
       CREATE INDEX IF NOT EXISTS idx_completions_user_date ON habit_completions(user_id, date);
       CREATE INDEX IF NOT EXISTS idx_completions_habit_date ON habit_completions(habit_id, date);

@@ -82,7 +82,7 @@ function getDayHabitSummary(habits, compMap, dateStr, includeArchivedIfCompleted
 router.get('/dashboard', async (req, res) => {
   try {
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
-    const [{ allHabits, compMap }, tasks, rawGoals] = await Promise.all([
+    const [{ allHabits, compMap }, tasks, rawGoals, swapRows] = await Promise.all([
       loadUserHabitsAndCompletions(req.userId),
       db.queryAll(
         `SELECT * FROM tasks
@@ -97,7 +97,19 @@ router.get('/dashboard', async (req, res) => {
         "SELECT * FROM goals WHERE user_id = $1 AND status = 'active' ORDER BY id DESC LIMIT 5",
         [req.userId]
       ),
+      db.queryAll(
+        `SELECT hs.habit_id, hs.task_id, t.title, t.status
+         FROM habit_swaps hs
+         JOIN tasks t ON t.id = hs.task_id
+         WHERE hs.user_id = $1 AND hs.date = $2`,
+        [req.userId, refDate]
+      ),
     ]);
+
+    const swapMap = new Map();
+    for (const r of swapRows) {
+      swapMap.set(r.habit_id, { id: r.task_id, title: r.title, status: r.status });
+    }
 
     const activeHabits = allHabits.filter((h) => h.status === 'active');
 
@@ -116,6 +128,7 @@ router.get('/dashboard', async (req, res) => {
           weekly_target: h.weekly_target,
           completed: set.has(refDate),
           currentStreak: streaks.currentStreak,
+          swappedTask: swapMap.get(h.id) || null,
         };
       });
 

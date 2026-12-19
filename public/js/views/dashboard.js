@@ -70,7 +70,10 @@ export async function renderDashboard(container, { navigate }) {
                         ${h.completed ? '✓' : ''}
                       </button>
                       <div class="item-text">
-                        <div class="item-title">${esc(h.name)}</div>
+                        <div class="item-title">
+                          ${esc(h.name)}
+                          ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
+                        </div>
                         <div class="item-meta">
                           <span>${esc(h.category)}</span>
                           <span>Streak: ${h.currentStreak}d</span>
