@@ -59,12 +59,11 @@ export async function renderDashboard(container, { navigate }) {
             <button type="button" class="btn btn-ghost btn-sm" data-nav="habits">Manage →</button>
           </div>
           <div class="item-list" id="dash-habits-list">
-            ${
-              data.habits.length === 0
-                ? '<div class="empty-state">No habits scheduled today. Add one in Habits.</div>'
-                : data.habits
-                    .map(
-                      (h) => `
+            ${data.habits.length === 0
+        ? '<div class="empty-state">No habits scheduled today. Add one in Habits.</div>'
+        : data.habits
+          .map(
+            (h) => `
                   <div class="item-row ${h.completed ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}">
                     <div class="item-left">
                       <button type="button" class="check-btn ${h.completed ? 'checked' : ''}" data-toggle-habit="${h.id}" aria-label="Toggle ${esc(h.name)}">
@@ -80,10 +79,11 @@ export async function renderDashboard(container, { navigate }) {
                         </div>
                       </div>
                     </div>
+                    ${h.hasAtomicConfig ? `<button type="button" class="btn btn-ghost btn-sm" data-toggle-atomic="${h.id}" title="Log 2-minute atomic version">⚡</button>` : ''}
                   </div>`
-                    )
-                    .join('')
-            }
+          )
+          .join('')
+      }
           </div>
         </section>
 
@@ -93,14 +93,13 @@ export async function renderDashboard(container, { navigate }) {
             <button type="button" class="btn btn-ghost btn-sm" data-nav="tasks">Manage →</button>
           </div>
           <div class="item-list" id="dash-tasks-list">
-            ${
-              data.tasks.length === 0
-                ? '<div class="empty-state">No tasks scheduled for today.</div>'
-                : data.tasks
-                    .map((t) => {
-                      const isOverdue = t.due_date < today && t.status === 'pending';
-                      const isHigh = t.priority === 'high' && t.status === 'pending';
-                      return `
+            ${data.tasks.length === 0
+        ? '<div class="empty-state">No tasks scheduled for today.</div>'
+        : data.tasks
+          .map((t) => {
+            const isOverdue = t.due_date < today && t.status === 'pending';
+            const isHigh = t.priority === 'high' && t.status === 'pending';
+            return `
                         <div class="item-row ${t.status === 'completed' ? 'completed' : ''} ${isHigh ? 'high-priority' : isOverdue ? 'overdue' : ''}">
                           <div class="item-left">
                             <button type="button" class="check-btn ${t.status === 'completed' ? 'checked' : ''}" data-toggle-task="${t.id}" data-status="${t.status}" aria-label="Toggle ${esc(t.title)}">
@@ -116,9 +115,9 @@ export async function renderDashboard(container, { navigate }) {
                           </div>
                           ${t.status === 'pending' ? `<button type="button" class="btn btn-ghost btn-sm" data-skip-task="${t.id}">Skip</button>` : ''}
                         </div>`;
-                    })
-                    .join('')
-            }
+          })
+          .join('')
+      }
           </div>
         </section>
       </div>
@@ -131,16 +130,16 @@ export async function renderDashboard(container, { navigate }) {
           </div>
           <div class="bar-chart">
             ${data.weekDays
-              .map(
-                (d) => `
+        .map(
+          (d) => `
               <div class="bar-col" title="${d.date}: ${d.completed}/${d.total} (${d.percentage}%)">
                 <div class="bar-wrap">
                   <div class="bar-fill ${d.percentage === 100 && d.total > 0 ? 'full' : ''}" style="height:${d.isFuture ? 0 : d.percentage}%"></div>
                 </div>
                 <span class="bar-label">${esc(shortWeekday(d.date))}</span>
               </div>`
-              )
-              .join('')}
+        )
+        .join('')}
           </div>
         </section>
 
@@ -150,12 +149,11 @@ export async function renderDashboard(container, { navigate }) {
             <button type="button" class="btn btn-ghost btn-sm" data-nav="goals">Goals →</button>
           </div>
           <div class="item-list">
-            ${
-              data.goals.length === 0
-                ? '<div class="empty-state">No active long-term goals yet.</div>'
-                : data.goals
-                    .map(
-                      (g) => `
+            ${data.goals.length === 0
+        ? '<div class="empty-state">No active long-term goals yet.</div>'
+        : data.goals
+          .map(
+            (g) => `
                   <div style="padding:8px 0">
                     <div style="display:flex;justify-content:space-between;margin-bottom:6px">
                       <span style="font-weight:500">${esc(g.title)}</span>
@@ -165,9 +163,9 @@ export async function renderDashboard(container, { navigate }) {
                       <div class="progress-fill accent" style="width:${g.progress}%"></div>
                     </div>
                   </div>`
-                    )
-                    .join('')
-            }
+          )
+          .join('')
+      }
           </div>
         </section>
       </div>
@@ -183,6 +181,17 @@ export async function renderDashboard(container, { navigate }) {
       btn.addEventListener('click', async () => {
         try {
           await api.toggleHabit(btn.dataset.toggleHabit, today);
+          await renderDashboard(container, { navigate });
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-toggle-atomic]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api.toggleHabit(btn.dataset.toggleAtomic, today, undefined, 'atomic');
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');

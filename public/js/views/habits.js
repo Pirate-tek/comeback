@@ -400,6 +400,7 @@ export async function renderHabits(container) {
                   </div>
                 </div>
                 <div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap">
+                  ${h.status !== 'archived' && h.hasAtomicConfig ? `<button type="button" class="btn btn-ghost btn-sm" data-atomic="${h.id}" title="${esc(h.atomic_version || 'Log 2-minute atomic version')}">⚡</button>` : ''}
                   ${h.status !== 'archived' ? `<button type="button" class="btn btn-ghost btn-sm" data-swap="${h.id}">Swap</button>` : ''}
                   <button type="button" class="btn btn-ghost btn-sm" data-history="${h.id}">History</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-edit="${h.id}">Edit</button>
@@ -490,6 +491,17 @@ export async function renderHabits(container) {
       btn.addEventListener('click', async () => {
         try {
           await api.toggleHabit(btn.dataset.toggle, selectedDate);
+          await renderHabits(container);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-atomic]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api.toggleHabit(btn.dataset.atomic, selectedDate, undefined, 'atomic');
           await renderHabits(container);
         } catch (err) {
           showToast(err.message, 'error');
