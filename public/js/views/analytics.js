@@ -75,6 +75,29 @@ function fmtMins(mins) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+function renderGoalRingSvg(pct) {
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const clamped = Math.max(0, Math.min(100, pct || 0));
+  const offset = +(c - (clamped / 100) * c).toFixed(1);
+  const color = clamped >= 80 ? '#22c55e' : clamped >= 40 ? '#3b82f6' : '#f59e0b';
+  return `
+    <svg width="60" height="60" viewBox="0 0 60 60" style="flex-shrink:0">
+      <circle cx="30" cy="30" r="${r}" fill="none" stroke="#252f42" stroke-width="5.5" />
+      <circle cx="30" cy="30" r="${r}" fill="none" stroke="${color}" stroke-width="5.5"
+        stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset}"
+        stroke-linecap="round" transform="rotate(-90 30 30)" />
+      <text x="30" y="34" text-anchor="middle" fill="#e6edf3" font-size="12" font-weight="700" font-family="ui-monospace, monospace">${clamped}%</text>
+    </svg>`;
+}
+
+function pictographColor(state) {
+  if (state === 'all') return '#22c55e';
+  if (state === 'partial') return '#f59e0b';
+  if (state === 'miss') return 'rgba(239, 68, 68, 0.55)';
+  return '#181f2e';
+}
+
 function renderTimeChartSvg(item) {
   const logs = item.logs || [];
   if (logs.length === 0) {
@@ -404,36 +427,58 @@ export async function renderAnalytics(container) {
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">Goal Milestone Progress</h2>
+          <h2 class="card-title">Goal Progress &amp; Execution Pictographs</h2>
+          <span class="muted" style="font-size:12px">14-day habit execution &amp; target pace</span>
         </div>
-        <div class="item-list">
-          ${
-            data.goals.length === 0
-              ? '<div class="empty-state">No active goals yet.</div>'
-              : data.goals
+        ${
+          data.goals.length === 0
+            ? '<div class="empty-state">No active goals yet.</div>'
+            : `<div class="grid-2" style="margin-bottom:0">
+                ${data.goals
                   .map(
                     (g) => `
-                <div style="padding:6px 0">
-                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:${g.totalMilestones > 0 ? '4px' : '0'}">
-                    <span style="font-weight:500">${esc(g.title)}</span>
-                    ${
-                      g.totalMilestones > 0
-                        ? `<span class="mono muted">${g.progress}% (${g.completedMilestones}/${g.totalMilestones})</span>`
-                        : '<span class="badge">Habit-driven</span>'
-                    }
-                  </div>
-                  ${
-                    g.totalMilestones > 0
-                      ? `<div class="progress-track">
-                          <div class="progress-fill accent" style="width:${g.progress}%"></div>
-                        </div>`
-                      : ''
-                  }
-                </div>`
+                  <div class="item-row" style="align-items:flex-start;gap:14px;padding:14px">
+                    ${renderGoalRingSvg(g.displayScore)}
+                    <div style="min-width:0;flex:1">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+                        <strong style="font-size:14px">${esc(g.title)}</strong>
+                        ${
+                          g.daysLeft !== null
+                            ? `<span class="badge mono">${g.daysLeft >= 0 ? `${g.daysLeft}d left` : `${Math.abs(g.daysLeft)}d overdue`}</span>`
+                            : ''
+                        }
+                      </div>
+                      <div class="muted" style="font-size:12px;margin-bottom:8px">
+                        ${
+                          g.totalMilestones > 0
+                            ? `Milestones: ${g.completedMilestones}/${g.totalMilestones} · `
+                            : ''
+                        }
+                        30d Habit Consistency: <strong style="color:var(--text)">${g.habitConsistency}%</strong> · ★ ${g.totalHabitReps} reps
+                      </div>
+                      <div style="display:flex;gap:4px;margin-bottom:8px" title="Last 14 days">
+                        ${(g.last14Days || [])
+                          .map(
+                            (d) =>
+                              `<span style="flex:1;height:10px;border-radius:3px;background:${pictographColor(d.state)};border:1px solid var(--border)" title="${d.date}: ${d.state}"></span>`
+                          )
+                          .join('')}
+                      </div>
+                      ${
+                        (g.linkedHabitNames || []).length > 0
+                          ? `<div style="display:flex;flex-wrap:wrap;gap:4px">
+                              ${g.linkedHabitNames
+                                .map((n) => `<span class="badge">${esc(n)}</span>`)
+                                .join('')}
+                             </div>`
+                          : '<div class="muted" style="font-size:11.5px">No habits linked yet</div>'
+                      }
+                    </div>
+                  </div>`
                   )
-                  .join('')
-          }
-        </div>
+                  .join('')}
+              </div>`
+        }
       </section>
     `;
       },
