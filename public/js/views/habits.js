@@ -627,11 +627,34 @@ export async function renderHabits(container) {
           persistOrder();
         });
 
-        // Touch hold-and-drag (hold 300ms to lift, then drag up/down)
+        // Touch hold-and-drag with smooth free-flowing movement & FLIP sibling glide
         let touchTimer = null;
         let touchDragging = false;
         let startX = 0;
         let startY = 0;
+        let dragOriginY = 0;
+
+        const animateSwap = (sibling, moveFn) => {
+          const sibBefore = sibling.getBoundingClientRect().top;
+          const selfBefore = row.getBoundingClientRect().top;
+          moveFn();
+          const sibAfter = sibling.getBoundingClientRect().top;
+          const selfAfter = row.getBoundingClientRect().top;
+
+          // Keep dragged card glued under the finger after DOM swap
+          dragOriginY += selfAfter - selfBefore;
+
+          // Smoothly glide the displaced sibling into its new slot (FLIP)
+          const sibDelta = sibBefore - sibAfter;
+          if (sibDelta !== 0) {
+            sibling.style.transition = 'none';
+            sibling.style.transform = `translate3d(0, ${sibDelta}px, 0)`;
+            requestAnimationFrame(() => {
+              sibling.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0, 1)';
+              sibling.style.transform = 'translate3d(0, 0, 0)';
+            });
+          }
+        };
 
         row.addEventListener('contextmenu', (e) => {
           if (touchDragging || touchTimer) e.preventDefault();
@@ -646,6 +669,9 @@ export async function renderHabits(container) {
             touchTimer = setTimeout(() => {
               touchDragging = true;
               draggedEl = row;
+              dragOriginY = startY;
+              row.style.transition = 'none';
+              row.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
               row.classList.add('dragging');
               if (navigator.vibrate) navigator.vibrate(20);
             }, 300);
@@ -669,21 +695,27 @@ export async function renderHabits(container) {
             }
             e.preventDefault();
             const touchY = e.touches[0].clientY;
+            const dy = touchY - dragOriginY;
+            row.style.transform = `translate3d(0, ${dy}px, 0) scale(1.02)`;
+
             const siblings = [...listEl.querySelectorAll('[data-habit-id]')].filter(
               (el) => el !== draggedEl
             );
-            let inserted = false;
             for (const sib of siblings) {
               const rect = sib.getBoundingClientRect();
-              if (touchY < rect.top + rect.height / 2) {
-                sib.before(draggedEl);
-                inserted = true;
+              const mid = rect.top + rect.height / 2;
+              const isBefore = sib.compareDocumentPosition(draggedEl) & Node.DOCUMENT_POSITION_FOLLOWING;
+              if (isBefore && touchY < mid) {
+                animateSwap(sib, () => sib.before(draggedEl));
+                break;
+              }
+              if (!isBefore && touchY > mid) {
+                animateSwap(sib, () => sib.after(draggedEl));
                 break;
               }
             }
-            if (!inserted && siblings.length > 0) {
-              siblings[siblings.length - 1].after(draggedEl);
-            }
+            const updatedDy = touchY - dragOriginY;
+            row.style.transform = `translate3d(0, ${updatedDy}px, 0) scale(1.02)`;
           },
           { passive: false }
         );
@@ -693,7 +725,13 @@ export async function renderHabits(container) {
           touchTimer = null;
           if (touchDragging) {
             touchDragging = false;
-            if (draggedEl) draggedEl.classList.remove('dragging');
+            row.style.transition = 'transform 160ms cubic-bezier(0.2, 0, 0, 1)';
+            row.style.transform = 'translate3d(0, 0, 0)';
+            setTimeout(() => {
+              row.classList.remove('dragging');
+              row.style.transition = '';
+              row.style.transform = '';
+            }, 170);
             draggedEl = null;
             persistOrder();
           }

@@ -398,11 +398,13 @@ textarea { min-height: 76px; resize: vertical; }
 }
 .item-row[draggable="true"]:active { cursor: grabbing; }
 .item-row.dragging {
-  opacity: 0.75;
-  transform: scale(1.01);
+  opacity: 0.92;
   border-color: var(--accent);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
   touch-action: none;
+  position: relative;
+  z-index: 25;
+  will-change: transform;
 }
 .item-row.drag-over { box-shadow: 0 -2px 0 var(--accent); }
 
