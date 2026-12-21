@@ -394,7 +394,7 @@ export async function renderHabits(container) {
           .map(
             (h) => `
               <div class="item-row ${h.completedToday ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}"
-                   ${h.status !== 'archived' ? `draggable="true" data-habit-id="${h.id}"` : ''}>
+                   ${h.status !== 'archived' ? `${window.matchMedia('(pointer: fine)').matches ? 'draggable="true"' : ''} data-habit-id="${h.id}"` : ''}>
                 <div class="item-left">
                   <button type="button"
                     class="check-btn ${h.completedToday ? 'checked' : ''}"
@@ -669,13 +669,20 @@ export async function renderHabits(container) {
             }
             e.preventDefault();
             const touchY = e.touches[0].clientY;
-            const target = document
-              .elementFromPoint(e.touches[0].clientX, touchY)
-              ?.closest('[data-habit-id]');
-            if (target && target !== draggedEl && target.parentElement === listEl) {
-              const rect = target.getBoundingClientRect();
-              if (touchY > rect.top + rect.height / 2) target.after(draggedEl);
-              else target.before(draggedEl);
+            const siblings = [...listEl.querySelectorAll('[data-habit-id]')].filter(
+              (el) => el !== draggedEl
+            );
+            let inserted = false;
+            for (const sib of siblings) {
+              const rect = sib.getBoundingClientRect();
+              if (touchY < rect.top + rect.height / 2) {
+                sib.before(draggedEl);
+                inserted = true;
+                break;
+              }
+            }
+            if (!inserted && siblings.length > 0) {
+              siblings[siblings.length - 1].after(draggedEl);
             }
           },
           { passive: false }
