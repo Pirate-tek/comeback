@@ -404,7 +404,7 @@ export async function renderAnalytics(container) {
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">Goal Milestone Progress</h2>
+          <h2 class="card-title">Goal Habit Execution Progress (30d)</h2>
         </div>
         <div class="item-list">
           ${
@@ -414,21 +414,13 @@ export async function renderAnalytics(container) {
                   .map(
                     (g) => `
                 <div style="padding:6px 0">
-                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:${g.totalMilestones > 0 ? '4px' : '0'}">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
                     <span style="font-weight:500">${esc(g.title)}</span>
-                    ${
-                      g.totalMilestones > 0
-                        ? `<span class="mono muted">${g.progress}% (${g.completedMilestones}/${g.totalMilestones})</span>`
-                        : '<span class="badge">Habit-driven</span>'
-                    }
+                    <span class="mono muted">${g.progress}% (${g.linkedHabitsCount || 0} habits)</span>
                   </div>
-                  ${
-                    g.totalMilestones > 0
-                      ? `<div class="progress-track">
-                          <div class="progress-fill accent" style="width:${g.progress}%"></div>
-                        </div>`
-                      : ''
-                  }
+                  <div class="progress-track">
+                    <div class="progress-fill accent" style="width:${g.progress}%"></div>
+                  </div>
                 </div>`
                   )
                   .join('')

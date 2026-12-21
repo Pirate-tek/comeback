@@ -228,24 +228,25 @@ router.get('/dashboard', async (req, res) => {
           )
         : 0;
 
-    const msByGoal = new Map();
-    for (const m of allMilestones) {
-      if (!msByGoal.has(m.goal_id)) msByGoal.set(m.goal_id, []);
-      msByGoal.get(m.goal_id).push(m);
-    }
-
     const goals = rawGoals.map((g) => {
-      const ms = msByGoal.get(g.id) || [];
-      const total = ms.length;
-      const done = ms.filter((m) => m.completed === 1).length;
+      const linked = activeHabits.filter((h) => Number(h.goal_id) === Number(g.id));
+      const rates = linked.map((h) => {
+        const set = compMap.get(h.id) || new Set();
+        return computeHabitRate(h, set, addDays(refDate, -29), refDate).rate ?? 0;
+      });
+      const progress =
+        g.status === 'completed'
+          ? 100
+          : rates.length > 0
+          ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length)
+          : 0;
       return {
         id: g.id,
         title: g.title,
         category: g.category,
         target_date: g.target_date,
-        completedMilestones: done,
-        totalMilestones: total,
-        progress: total > 0 ? Math.round((done / total) * 100) : 0,
+        linkedHabitsCount: linked.length,
+        progress,
       };
     });
 
@@ -502,24 +503,26 @@ router.get('/analytics', async (req, res) => {
       missedDays: scheduled30.filter((d) => d.percentage === 0).length,
     };
 
-    const goals = await Promise.all(
-      rawGoals.map(async (g) => {
-        const ms = await db.queryAll('SELECT completed FROM goal_milestones WHERE goal_id = $1', [
-          g.id,
-        ]);
-        const total = ms.length;
-        const done = ms.filter((m) => m.completed === 1).length;
-        return {
-          id: g.id,
-          title: g.title,
-          category: g.category,
-          status: g.status,
-          progress: total > 0 ? Math.round((done / total) * 100) : g.status === 'completed' ? 100 : 0,
-          completedMilestones: done,
-          totalMilestones: total,
-        };
-      })
-    );
+    const goals = rawGoals.map((g) => {
+      const linked = activeHabits.filter((h) => Number(h.goal_id) === Number(g.id));
+      const rates = linked.map((h) => {
+        const set = compMap.get(h.id) || new Set();
+        return computeHabitRate(h, set, thirtyDaysAgo, refDate).rate ?? 0;
+      });
+      const progress =
+        g.status === 'completed'
+          ? 100
+          : rates.length > 0
+          ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length)
+          : 0;
+      return {
+        id: g.id,
+        title: g.title,
+        status: g.status,
+        linkedHabitsCount: linked.length,
+        progress,
+      };
+    });
 
     const habitEvaluations = activeHabits
       .filter((h) => h.atomic_version || h.anchor_cue)

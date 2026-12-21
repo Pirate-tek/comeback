@@ -8,15 +8,6 @@ import {
   confirmAction,
 } from '../utils.js';
 
-const GOAL_CATEGORIES = [
-  'Career',
-  'Technical Skills',
-  'Education',
-  'Fitness',
-  'Financial',
-  'Personal Development',
-];
-
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 function formatHabitFreq(h) {
@@ -24,16 +15,45 @@ function formatHabitFreq(h) {
   if (h.frequency_type === 'weekdays') {
     let days = h.frequency_days;
     if (typeof days === 'string') {
-      try { days = JSON.parse(days); } catch { days = []; }
+      try {
+        days = JSON.parse(days);
+      } catch {
+        days = [];
+      }
     }
     if (Array.isArray(days) && days.length > 0) {
-      return days.map((d) => WEEKDAYS[Number(d)]).filter(Boolean).join(', ');
+      return days
+        .map((d) => WEEKDAYS[Number(d)])
+        .filter(Boolean)
+        .join(', ');
     }
     return 'Custom Days';
   }
   if (h.frequency_type === 'every_n_days') return `Every ${h.interval_days || 2}d`;
   if (h.frequency_type === 'custom_monthly') return `${h.monthly_target || 10}x/mo`;
   return `${h.weekly_target || 3}x/wk`;
+}
+
+function renderProgressRing(pct) {
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const offset = c - (Math.max(0, Math.min(100, pct)) / 100) * c;
+  const color = pct >= 80 ? '#22c55e' : pct >= 40 ? '#3b82f6' : '#f59e0b';
+  return `
+    <svg width="62" height="62" viewBox="0 0 62 62" style="flex-shrink:0">
+      <circle cx="31" cy="31" r="${r}" fill="none" stroke="#1e2738" stroke-width="6" />
+      <circle cx="31" cy="31" r="${r}" fill="none" stroke="${color}" stroke-width="6"
+        stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+        transform="rotate(-90 31 31)" />
+      <text x="31" y="35" text-anchor="middle" fill="#e6edf3" font-size="12.5" font-weight="700" font-family="ui-monospace, monospace">${pct}%</text>
+    </svg>`;
+}
+
+function heatBlockColor(d) {
+  if (d.pct === null) return 'background:var(--bg);border:1px solid var(--border);opacity:0.45';
+  if (d.pct === 100) return 'background:#22c55e';
+  if (d.pct > 0) return 'background:#f59e0b';
+  return 'background:rgba(239,68,68,0.45)';
 }
 
 function openGoalModal(goal, onSaved) {
@@ -105,52 +125,6 @@ function openGoalModal(goal, onSaved) {
   );
 }
 
-function openMilestoneModal(goalId, onSaved) {
-  openModal(
-    'Add Milestone',
-    `<form id="ms-form" class="form-stack">
-      <div class="form-group">
-        <label for="ms-title">Milestone Title *</label>
-        <input id="ms-title" type="text" required placeholder="e.g. Complete C++ DSA preparation" />
-      </div>
-      <div class="form-group">
-        <label for="ms-desc">Description</label>
-        <textarea id="ms-desc" placeholder="Optional details"></textarea>
-      </div>
-      <div class="form-group">
-        <label for="ms-target">Target Date</label>
-        <input id="ms-target" type="date" />
-      </div>
-      <div id="ms-error" class="form-error hidden"></div>
-      <div style="display:flex;justify-content:flex-end;gap:8px">
-        <button type="button" class="btn" id="ms-cancel">Cancel</button>
-        <button type="submit" class="btn btn-primary">Add Milestone</button>
-      </div>
-    </form>`,
-    (body) => {
-      body.querySelector('#ms-cancel').addEventListener('click', closeModal);
-      body.querySelector('#ms-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const errEl = body.querySelector('#ms-error');
-        errEl.classList.add('hidden');
-        try {
-          await api.addMilestone(goalId, {
-            title: body.querySelector('#ms-title').value.trim(),
-            description: body.querySelector('#ms-desc').value.trim(),
-            target_date: body.querySelector('#ms-target').value || null,
-          });
-          showToast('Milestone added', 'success');
-          closeModal();
-          await onSaved();
-        } catch (err) {
-          errEl.textContent = err.message;
-          errEl.classList.remove('hidden');
-        }
-      });
-    }
-  );
-}
-
 function openLinkHabitModal(goal, allHabits, onSaved) {
   const unlinked = allHabits.filter((h) => Number(h.goal_id) !== Number(goal.id));
   openModal(
@@ -162,9 +136,7 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
                <div class="form-group">
                  <label for="lh-select">Select Existing Habit</label>
                  <select id="lh-select">
-                  ${unlinked
-                    .map((h) => `<option value="${h.id}">${esc(h.name)}</option>`)
-                    .join('')}
+                   ${unlinked.map((h) => `<option value="${h.id}">${esc(h.name)}</option>`).join('')}
                  </select>
                </div>
                <button type="submit" class="btn btn-primary">Link Selected Habit</button>
@@ -261,8 +233,9 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
 
 export async function renderGoals(container) {
   const today = localTodayStr();
+  const gKey = `/goals?date=${encodeURIComponent(today)}`;
   const hKey = `/habits?date=${encodeURIComponent(today)}&includeArchived=false`;
-  const cachedG = getCached('/goals');
+  const cachedG = getCached(gKey);
   const cachedH = getCached(hKey);
 
   const draw = ([data, habitsData]) => {
@@ -272,81 +245,103 @@ export async function renderGoals(container) {
       <div class="page-header">
         <div>
           <h1>My Goals</h1>
-          <p class="page-subtitle">Long-term ambitions with milestones &amp; linked execution habits</p>
+          <p class="page-subtitle">Long-term ambitions powered by daily habit execution</p>
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="add-goal-btn">+ New Goal</button>
       </div>
 
       ${
         data.goals.length === 0
-          ? '<div class="empty-state">No long-term goals yet. Create one and break it into milestones &amp; habits.</div>'
-          : `<div class="item-list" style="gap:14px">
+          ? '<div class="empty-state">No long-term goals yet. Create one and link daily habits to track momentum.</div>'
+          : `<div class="item-list" style="gap:16px">
               ${data.goals
                 .map(
                   (g) => `
                 <section class="card">
-                  <div class="card-header">
-                    <div>
-                      <h2 class="card-title">${esc(g.title)}</h2>
-                      <div class="item-meta" style="margin-top:4px">
-                        <span class="badge ${g.status === 'completed' ? 'badge-green' : ''}">${esc(g.status)}</span>
-                        ${g.target_date ? `<span class="mono">Target: ${esc(g.target_date)}</span>` : ''}
+                  <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px">
+                    <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1">
+                      ${renderProgressRing(g.progress)}
+                      <div style="min-width:0">
+                        <h2 class="card-title" style="font-size:16px">${esc(g.title)}</h2>
+                        <div class="item-meta" style="margin-top:4px">
+                          <span class="badge ${g.status === 'completed' ? 'badge-green' : ''}">${esc(g.status)}</span>
+                          <span class="mono">${g.totalReps || 0} total reps</span>
+                          ${
+                            g.target_date
+                              ? `<span class="mono">Target: ${esc(g.target_date)}${
+                                  g.daysRemaining !== null
+                                    ? g.daysRemaining >= 0
+                                      ? ` (${g.daysRemaining}d left)`
+                                      : ' (Past target)'
+                                    : ''
+                                }</span>`
+                              : ''
+                          }
+                        </div>
                       </div>
                     </div>
                     <div style="display:flex;gap:4px;flex-wrap:wrap">
-                      <button type="button" class="btn btn-sm" data-add-ms="${g.id}">+ Milestone</button>
                       <button type="button" class="btn btn-sm" data-link-habit="${g.id}">+ Link Habit</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-edit-goal="${g.id}">Edit</button>
                       <button type="button" class="btn btn-ghost btn-sm" data-del-goal="${g.id}">Delete</button>
                     </div>
                   </div>
-                  ${g.description ? `<p class="muted" style="margin:0 0 12px">${esc(g.description)}</p>` : ''}
-                  ${
-                    g.totalMilestones > 0
-                      ? `<div style="margin-bottom:12px">
-                          <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-                            <span>Milestone Progress</span>
-                            <span class="mono">${g.progress}% (${g.completedMilestones}/${g.totalMilestones} milestones)</span>
-                          </div>
-                          <div class="progress-track">
-                            <div class="progress-fill ${g.progress === 100 ? '' : 'accent'}" style="width:${g.progress}%"></div>
-                          </div>
-                        </div>
 
-                        <div class="kpi-label" style="margin-bottom:6px">Milestones</div>
-                        <div class="item-list" style="margin-bottom:12px">
-                          ${g.milestones
-                            .map(
-                              (m) => `
-                            <div class="item-row ${m.completed ? 'completed' : ''}">
-                              <div class="item-left">
-                                <button type="button" class="check-btn ${m.completed ? 'checked' : ''}" data-toggle-ms="${g.id}:${m.id}" data-done="${m.completed}">
-                                  ${m.completed ? '✓' : ''}
-                                </button>
-                                <div class="item-text">
-                                  <div class="item-title">${esc(m.title)}</div>
-                                  ${m.target_date ? `<div class="item-meta mono">Target: ${esc(m.target_date)}</div>` : ''}
-                                </div>
-                              </div>
-                              <button type="button" class="btn btn-ghost btn-sm" data-del-ms="${g.id}:${m.id}">✕</button>
-                            </div>`
-                            )
-                            .join('')}
-                        </div>`
+                  ${g.description ? `<p class="muted" style="margin:0 0 12px">${esc(g.description)}</p>` : ''}
+
+                  ${
+                    (g.linkedHabits || []).length > 0
+                      ? `<div style="margin-bottom:14px">
+                           <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:6px">
+                             <span>14-Day Execution Pictograph</span>
+                             <span class="mono">30d Avg: ${g.progress}%</span>
+                           </div>
+                           <div style="display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:4px">
+                             ${(g.heatmap14 || [])
+                               .map(
+                                 (d) =>
+                                   `<div style="height:14px;border-radius:3px;${heatBlockColor(d)}" title="${d.date}: ${d.pct !== null ? `${d.completed}/${d.scheduled} (${d.pct}%)` : 'No schedule'}"></div>`
+                               )
+                               .join('')}
+                           </div>
+                         </div>`
                       : ''
                   }
 
-                  <div class="kpi-label" style="margin-bottom:6px">Linked Habits (${(g.linkedHabits || []).length})</div>
-                  <div style="display:flex;flex-wrap:wrap;gap:8px">
+                  <div class="kpi-label" style="margin-bottom:8px">Linked Habits (${(g.linkedHabits || []).length})</div>
+                  <div class="item-list" style="gap:8px">
                     ${
                       !g.linkedHabits || g.linkedHabits.length === 0
-                        ? '<div class="muted" style="font-size:12.5px">No habits linked to this goal yet.</div>'
+                        ? '<div class="muted" style="font-size:12.5px">No habits linked yet. Click "+ Link Habit" to connect habits to this goal.</div>'
                         : g.linkedHabits
                             .map(
                               (lh) => `
-                          <div class="badge badge-low" style="gap:6px;padding:4px 9px;font-size:12px">
-                            <span>${esc(lh.name)} · ${esc(formatHabitFreq(lh))}</span>
-                            <button type="button" data-unlink-habit="${lh.id}" title="Unlink habit" style="border:none;background:transparent;cursor:pointer;padding:0 2px;color:inherit">✕</button>
+                          <div class="item-row" style="padding:10px 12px">
+                            <div style="min-width:0;flex:1">
+                              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                                <div>
+                                  <span style="font-weight:500">${esc(lh.name)}</span>
+                                  <span class="muted" style="font-size:12px;margin-left:6px">${esc(formatHabitFreq(lh))}</span>
+                                </div>
+                                <div style="display:flex;align-items:center;gap:10px">
+                                  <div style="display:flex;gap:4px;align-items:center" title="Last 7 days">
+                                    ${(lh.last7 || [])
+                                      .map((d) => {
+                                        const col = d.completed
+                                          ? '#22c55e'
+                                          : d.scheduled
+                                          ? '#334155'
+                                          : 'transparent';
+                                        const bdr = d.completed || d.scheduled ? col : '#252f42';
+                                        return `<span style="width:9px;height:9px;border-radius:50%;background:${col};border:1px solid ${bdr};display:inline-block" title="${d.date}: ${d.completed ? 'Done' : d.scheduled ? 'Missed' : 'Rest'}"></span>`;
+                                      })
+                                      .join('')}
+                                  </div>
+                                  <span class="mono muted" style="font-size:12px">${lh.rate30}% · ${lh.currentStreak}d</span>
+                                  <button type="button" class="btn-icon" data-unlink-habit="${lh.id}" title="Unlink habit" style="width:24px;height:24px;font-size:12px">✕</button>
+                                </div>
+                              </div>
+                            </div>
                           </div>`
                             )
                             .join('')
@@ -372,17 +367,11 @@ export async function renderGoals(container) {
 
     container.querySelectorAll('[data-del-goal]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        confirmAction('Delete Goal', 'Delete this goal and all its milestones?', async () => {
+        confirmAction('Delete Goal', 'Delete this goal?', async () => {
           await api.deleteGoal(btn.dataset.delGoal);
           showToast('Goal deleted', 'success');
           await renderGoals(container);
         });
-      });
-    });
-
-    container.querySelectorAll('[data-add-ms]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        openMilestoneModal(btn.dataset.addMs, () => renderGoals(container));
       });
     });
 
@@ -404,31 +393,6 @@ export async function renderGoals(container) {
         }
       });
     });
-
-    container.querySelectorAll('[data-toggle-ms]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const [goalId, msId] = btn.dataset.toggleMs.split(':');
-        const nextDone = btn.dataset.done !== 'true';
-        try {
-          await api.updateMilestone(goalId, msId, { completed: nextDone });
-          await renderGoals(container);
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      });
-    });
-
-    container.querySelectorAll('[data-del-ms]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const [goalId, msId] = btn.dataset.delMs.split(':');
-        try {
-          await api.deleteMilestone(goalId, msId);
-          await renderGoals(container);
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      });
-    });
   };
 
   if (cachedG && cachedH) {
@@ -438,7 +402,7 @@ export async function renderGoals(container) {
   }
 
   try {
-    const fresh = await Promise.all([api.goals(), api.habits(today, false)]);
+    const fresh = await Promise.all([api.goals(today), api.habits(today, false)]);
     draw(fresh);
   } catch (err) {
     container.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;

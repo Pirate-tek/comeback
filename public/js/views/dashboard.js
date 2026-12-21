@@ -158,21 +158,13 @@ export async function renderDashboard(container, { navigate }) {
           .map(
             (g) => `
                   <div style="padding:8px 0">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:${g.totalMilestones > 0 ? '6px' : '0'}">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
                       <span style="font-weight:500">${esc(g.title)}</span>
-                      ${
-                        g.totalMilestones > 0
-                          ? `<span class="mono muted">${g.progress}% (${g.completedMilestones}/${g.totalMilestones})</span>`
-                          : '<span class="badge">Habit-driven</span>'
-                      }
+                      <span class="mono muted">${g.progress}% (${g.linkedHabitsCount || 0} habits)</span>
                     </div>
-                    ${
-                      g.totalMilestones > 0
-                        ? `<div class="progress-track">
-                            <div class="progress-fill accent" style="width:${g.progress}%"></div>
-                          </div>`
-                        : ''
-                    }
+                    <div class="progress-track">
+                      <div class="progress-fill accent" style="width:${g.progress}%"></div>
+                    </div>
                   </div>`
           )
           .join('')

@@ -129,7 +129,7 @@ export const api = {
   skipTask: (id, body) => request(`/tasks/${id}/skip`, { method: 'POST', body }),
   deleteTask: (id) => request(`/tasks/${id}`, { method: 'DELETE' }),
 
-  goals: () => request('/goals'),
+  goals: (date = '') => request(date ? `/goals?date=${encodeURIComponent(date)}` : '/goals'),
   createGoal: (body) => request('/goals', { method: 'POST', body }),
   updateGoal: (id, body) => request(`/goals/${id}`, { method: 'PATCH', body }),
   deleteGoal: (id) => request(`/goals/${id}`, { method: 'DELETE' }),

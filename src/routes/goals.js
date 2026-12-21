@@ -1,7 +1,12 @@
 const express = require('express');
 const db = require('../db');
 const { authMiddleware } = require('../middleware/auth');
-const { isValidDateStr, todayUTC } = require('../utils/dates');
+const { isValidDateStr, todayUTC, addDays, diffDays, getDateRangeArray } = require('../utils/dates');
+const {
+  isHabitScheduledOnDate,
+  computeHabitStreaks,
+  computeHabitRate,
+} = require('../services/habitStats');
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -49,50 +54,110 @@ async function attachMilestones(goal) {
 
 router.get('/goals', async (req, res) => {
   try {
-    const [goals, allMilestones, allLinkedHabits] = await Promise.all([
+    const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
+    const thirtyAgo = addDays(refDate, -29);
+    const fourteenAgo = addDays(refDate, -13);
+    const sevenAgo = addDays(refDate, -6);
+
+    const [goals, allLinkedHabits, compRows] = await Promise.all([
       db.queryAll(
         `SELECT * FROM goals WHERE user_id = $1
          ORDER BY CASE status WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 ELSE 3 END, id DESC`,
         [req.userId]
       ),
       db.queryAll(
-        'SELECT * FROM goal_milestones WHERE user_id = $1 ORDER BY sort_order ASC, id ASC',
+        "SELECT * FROM habits WHERE user_id = $1 AND goal_id IS NOT NULL AND status = 'active' ORDER BY sort_order ASC, id ASC",
         [req.userId]
       ),
       db.queryAll(
-        "SELECT id, goal_id, name, category, frequency_type, frequency_days, weekly_target, interval_days, monthly_target, start_date FROM habits WHERE user_id = $1 AND goal_id IS NOT NULL AND status = 'active' ORDER BY id ASC",
+        'SELECT habit_id, date FROM habit_completions WHERE user_id = $1 AND completed = 1',
         [req.userId]
       ),
     ]);
 
-    const msByGoal = new Map();
-    for (const m of allMilestones) {
-      if (!msByGoal.has(m.goal_id)) msByGoal.set(m.goal_id, []);
-      msByGoal.get(m.goal_id).push({ ...m, completed: m.completed === 1 });
+    const compByHabit = new Map();
+    for (const r of compRows) {
+      if (!compByHabit.has(r.habit_id)) compByHabit.set(r.habit_id, new Set());
+      compByHabit.get(r.habit_id).add(r.date);
     }
+
     const habitsByGoal = new Map();
     for (const h of allLinkedHabits) {
       if (!habitsByGoal.has(h.goal_id)) habitsByGoal.set(h.goal_id, []);
       habitsByGoal.get(h.goal_id).push(h);
     }
 
+    const days14 = getDateRangeArray(fourteenAgo, refDate);
+    const days7 = getDateRangeArray(sevenAgo, refDate);
+
     const enriched = goals.map((g) => {
-      const milestones = msByGoal.get(g.id) || [];
-      const linkedHabits = habitsByGoal.get(g.id) || [];
-      const total = milestones.length;
-      const completedCount = milestones.filter((m) => m.completed).length;
+      const rawHabits = habitsByGoal.get(g.id) || [];
+      let totalReps = 0;
+
+      const linkedHabits = rawHabits.map((h) => {
+        const set = compByHabit.get(h.id) || new Set();
+        totalReps += set.size;
+        const rate30 = computeHabitRate(h, set, thirtyAgo, refDate);
+        const streaks = computeHabitStreaks(h, set, refDate);
+        const last7 = days7.map((d) => ({
+          date: d,
+          scheduled: isHabitScheduledOnDate(h, d),
+          completed: set.has(d),
+        }));
+        return {
+          id: h.id,
+          name: h.name,
+          frequency_type: h.frequency_type,
+          frequency_days: h.frequency_days,
+          weekly_target: h.weekly_target,
+          interval_days: h.interval_days,
+          monthly_target: h.monthly_target,
+          rate30: rate30.rate ?? 0,
+          currentStreak: streaks.currentStreak,
+          last7,
+        };
+      });
+
+      const heatmap14 = days14.map((d) => {
+        let scheduled = 0;
+        let completed = 0;
+        for (const h of rawHabits) {
+          if (h.start_date > d) continue;
+          const set = compByHabit.get(h.id) || new Set();
+          const done = set.has(d);
+          if (h.frequency_type === 'custom_weekly' || h.frequency_type === 'custom_monthly') {
+            if (done) {
+              scheduled++;
+              completed++;
+            }
+          } else if (isHabitScheduledOnDate(h, d)) {
+            scheduled++;
+            if (done) completed++;
+          }
+        }
+        return {
+          date: d,
+          scheduled,
+          completed,
+          pct: scheduled > 0 ? Math.round((completed / scheduled) * 100) : null,
+        };
+      });
+
       const progress =
-        total > 0
-          ? Math.round((completedCount / total) * 100)
-          : g.status === 'completed'
+        g.status === 'completed'
           ? 100
+          : linkedHabits.length > 0
+          ? Math.round(linkedHabits.reduce((sum, h) => sum + h.rate30, 0) / linkedHabits.length)
           : 0;
+
+      const daysRemaining = g.target_date ? diffDays(refDate, g.target_date) : null;
+
       return {
         ...g,
-        milestones,
         linkedHabits,
-        completedMilestones: completedCount,
-        totalMilestones: total,
+        totalReps,
+        heatmap14,
+        daysRemaining,
         progress,
       };
     });
