@@ -6,6 +6,7 @@ import {
   openModal,
   closeModal,
   confirmAction,
+  openActionMenu,
 } from '../utils.js';
 
 let statusFilter = 'all';
@@ -261,8 +262,7 @@ export async function renderTasks(container) {
                               </div>
                               <div class="item-actions">
                                 ${t.status === 'pending' ? `<button type="button" class="btn btn-ghost btn-sm" data-skip="${t.id}">Skip</button>` : ''}
-                                <button type="button" class="btn btn-ghost btn-sm" data-edit="${t.id}">Edit</button>
-                                <button type="button" class="btn btn-ghost btn-sm" data-delete="${t.id}">Delete</button>
+                                <button type="button" class="btn btn-ghost btn-sm" data-task-menu="${t.id}" aria-label="ToDo actions">⋯</button>
                               </div>
                             </div>`;
                         })
@@ -305,20 +305,26 @@ export async function renderTasks(container) {
       });
     });
 
-    container.querySelectorAll('[data-edit]').forEach((btn) => {
+    container.querySelectorAll('[data-task-menu]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const task = data.tasks.find((t) => String(t.id) === btn.dataset.edit);
-        if (task) openTaskModal(task, () => renderTasks(container));
-      });
-    });
-
-    container.querySelectorAll('[data-delete]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        confirmAction('Delete Task', 'Are you sure you want to delete this task?', async () => {
-          await api.deleteTask(btn.dataset.delete);
-          showToast('Task deleted', 'success');
-          await renderTasks(container);
-        });
+        const task = data.tasks.find((t) => String(t.id) === btn.dataset.taskMenu);
+        if (!task) return;
+        openActionMenu(btn, [
+          {
+            label: 'Edit',
+            onClick: () => openTaskModal(task, () => renderTasks(container)),
+          },
+          {
+            label: 'Delete',
+            danger: true,
+            onClick: () =>
+              confirmAction('Delete Task', 'Are you sure you want to delete this task?', async () => {
+                await api.deleteTask(task.id);
+                showToast('Task deleted', 'success');
+                await renderTasks(container);
+              }),
+          },
+        ]);
       });
     });
       },

@@ -6,6 +6,7 @@ import {
   openModal,
   closeModal,
   confirmAction,
+  openActionMenu,
 } from '../utils.js';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -282,8 +283,7 @@ export async function renderGoals(container) {
                     </div>
                     <div style="display:flex;gap:4px;flex-wrap:wrap">
                       <button type="button" class="btn btn-sm" data-link-habit="${g.id}">+ Link Habit</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-edit-goal="${g.id}">Edit</button>
-                      <button type="button" class="btn btn-ghost btn-sm" data-del-goal="${g.id}">Delete</button>
+                      <button type="button" class="btn btn-ghost btn-sm" data-goal-menu="${g.id}" aria-label="Goal actions">⋯</button>
                     </div>
                   </div>
 
@@ -358,20 +358,26 @@ export async function renderGoals(container) {
       openGoalModal(null, () => renderGoals(container));
     });
 
-    container.querySelectorAll('[data-edit-goal]').forEach((btn) => {
+    container.querySelectorAll('[data-goal-menu]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const goal = data.goals.find((g) => String(g.id) === btn.dataset.editGoal);
-        if (goal) openGoalModal(goal, () => renderGoals(container));
-      });
-    });
-
-    container.querySelectorAll('[data-del-goal]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        confirmAction('Delete Goal', 'Delete this goal?', async () => {
-          await api.deleteGoal(btn.dataset.delGoal);
-          showToast('Goal deleted', 'success');
-          await renderGoals(container);
-        });
+        const goal = data.goals.find((g) => String(g.id) === btn.dataset.goalMenu);
+        if (!goal) return;
+        openActionMenu(btn, [
+          {
+            label: 'Edit',
+            onClick: () => openGoalModal(goal, () => renderGoals(container)),
+          },
+          {
+            label: 'Delete',
+            danger: true,
+            onClick: () =>
+              confirmAction('Delete Goal', 'Delete this goal?', async () => {
+                await api.deleteGoal(goal.id);
+                showToast('Goal deleted', 'success');
+                await renderGoals(container);
+              }),
+          },
+        ]);
       });
     });
 

@@ -7,6 +7,7 @@ import {
   openModal,
   closeModal,
   confirmAction,
+  openActionMenu,
 } from '../utils.js';
 
 const DEFAULT_CATEGORIES = [
@@ -420,13 +421,7 @@ export async function renderHabits(container) {
                 </div>
                 <div class="item-actions">
                   ${h.status !== 'archived' && h.hasAtomicConfig ? `<button type="button" class="btn btn-ghost btn-sm" data-atomic="${h.id}" title="${esc(h.atomic_version || 'Log 2-minute atomic version')}">⚡</button>` : ''}
-                  ${h.status !== 'archived' ? `<button type="button" class="btn btn-ghost btn-sm" data-swap="${h.id}">Swap</button>` : ''}
-                  <button type="button" class="btn btn-ghost btn-sm" data-history="${h.id}">History</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-edit="${h.id}">Edit</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-archive="${h.id}" data-status="${h.status}">
-                    ${h.status === 'archived' ? 'Restore' : 'Archive'}
-                  </button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-delete="${h.id}">Delete</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-habit-menu="${h.id}" aria-label="Habit actions">⋯</button>
                 </div>
               </div>`
           )
@@ -528,48 +523,53 @@ export async function renderHabits(container) {
       });
     });
 
-    container.querySelectorAll('[data-swap]').forEach((btn) => {
+    container.querySelectorAll('[data-habit-menu]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const habit = data.habits.find((h) => String(h.id) === btn.dataset.swap);
-        if (habit) openSwapModal(habit, selectedDate, () => renderHabits(container));
-      });
-    });
-
-    container.querySelectorAll('[data-history]').forEach((btn) => {
-      btn.addEventListener('click', () => openHistoryModal(btn.dataset.history));
-    });
-
-    container.querySelectorAll('[data-edit]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const habit = data.habits.find((h) => String(h.id) === btn.dataset.edit);
-        if (habit) openHabitModal(habit, { goals, existingCategories }, () => renderHabits(container));
-      });
-    });
-
-    container.querySelectorAll('[data-archive]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const next = btn.dataset.status === 'archived' ? 'active' : 'archived';
-        try {
-          await api.updateHabit(btn.dataset.archive, { status: next }, selectedDate);
-          showToast(next === 'archived' ? 'Habit archived' : 'Habit restored', 'success');
-          await renderHabits(container);
-        } catch (err) {
-          showToast(err.message, 'error');
+        const habit = data.habits.find((h) => String(h.id) === btn.dataset.habitMenu);
+        if (!habit) return;
+        const items = [];
+        if (habit.status !== 'archived') {
+          items.push({
+            label: 'Swap with ToDo',
+            onClick: () => openSwapModal(habit, selectedDate, () => renderHabits(container)),
+          });
         }
-      });
-    });
-
-    container.querySelectorAll('[data-delete]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        confirmAction(
-          'Delete Habit',
-          'Permanently delete this habit and all its completion history?',
-          async () => {
-            await api.deleteHabit(btn.dataset.delete);
-            showToast('Habit deleted', 'success');
-            await renderHabits(container);
+        items.push(
+          { label: 'History', onClick: () => openHistoryModal(habit.id) },
+          {
+            label: 'Edit',
+            onClick: () =>
+              openHabitModal(habit, { goals, existingCategories }, () => renderHabits(container)),
+          },
+          {
+            label: habit.status === 'archived' ? 'Restore' : 'Archive',
+            onClick: async () => {
+              const next = habit.status === 'archived' ? 'active' : 'archived';
+              try {
+                await api.updateHabit(habit.id, { status: next }, selectedDate);
+                showToast(next === 'archived' ? 'Habit archived' : 'Habit restored', 'success');
+                await renderHabits(container);
+              } catch (err) {
+                showToast(err.message, 'error');
+              }
+            },
+          },
+          {
+            label: 'Delete',
+            danger: true,
+            onClick: () =>
+              confirmAction(
+                'Delete Habit',
+                'Permanently delete this habit and all its completion history?',
+                async () => {
+                  await api.deleteHabit(habit.id);
+                  showToast('Habit deleted', 'success');
+                  await renderHabits(container);
+                }
+              ),
           }
         );
+        openActionMenu(btn, items);
       });
     });
 

@@ -87,3 +87,59 @@ export function confirmAction(title, message, onConfirm) {
     }
   );
 }
+
+let activeMenuEl = null;
+export function closeActionMenu() {
+  if (activeMenuEl) {
+    activeMenuEl.remove();
+    activeMenuEl = null;
+  }
+}
+
+export function openActionMenu(anchorEl, items) {
+  const wasSame = activeMenuEl && activeMenuEl.dataset.anchorId === anchorEl.dataset.menuAnchor;
+  closeActionMenu();
+  if (wasSame) return;
+
+  const anchorId = anchorEl.dataset.menuAnchor || String(Math.random());
+  anchorEl.dataset.menuAnchor = anchorId;
+
+  const menu = document.createElement('div');
+  menu.className = 'action-menu';
+  menu.dataset.anchorId = anchorId;
+
+  items.forEach((item) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `action-menu-item ${item.danger ? 'danger' : ''}`;
+    btn.textContent = item.label;
+    btn.addEventListener('click', () => {
+      closeActionMenu();
+      item.onClick();
+    });
+    menu.appendChild(btn);
+  });
+
+  document.body.appendChild(menu);
+  activeMenuEl = menu;
+
+  const rect = anchorEl.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const left = Math.max(8, Math.min(rect.right - menuRect.width, window.innerWidth - menuRect.width - 8));
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const top =
+    spaceBelow >= menuRect.height + 8
+      ? rect.bottom + 4
+      : Math.max(8, rect.top - menuRect.height - 4);
+
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+
+  const onOutside = (e) => {
+    if (!menu.contains(e.target) && e.target !== anchorEl) {
+      closeActionMenu();
+      document.removeEventListener('click', onOutside, true);
+    }
+  };
+  setTimeout(() => document.addEventListener('click', onOutside, true), 0);
+}
