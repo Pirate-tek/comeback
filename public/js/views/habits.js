@@ -627,18 +627,28 @@ export async function renderHabits(container) {
           persistOrder();
         });
 
-        // Touch drag fallback (hold 250ms and drag up/down)
+        // Touch hold-and-drag (hold 300ms to lift, then drag up/down)
         let touchTimer = null;
         let touchDragging = false;
+        let startX = 0;
+        let startY = 0;
+
+        row.addEventListener('contextmenu', (e) => {
+          if (touchDragging || touchTimer) e.preventDefault();
+        });
+
         row.addEventListener(
           'touchstart',
           (e) => {
-            if (e.target.closest('button, input')) return;
+            if (e.target.closest('button, input') || e.touches.length !== 1) return;
+            startX = e.touches[0].clientX;
+            startY = e.touches[0].clientY;
             touchTimer = setTimeout(() => {
               touchDragging = true;
               draggedEl = row;
               row.classList.add('dragging');
-            }, 250);
+              if (navigator.vibrate) navigator.vibrate(20);
+            }, 300);
           },
           { passive: true }
         );
@@ -646,8 +656,15 @@ export async function renderHabits(container) {
         row.addEventListener(
           'touchmove',
           (e) => {
-            if (!touchDragging || !draggedEl) {
-              clearTimeout(touchTimer);
+            if (!touchDragging) {
+              if (touchTimer && e.touches.length === 1) {
+                const dx = Math.abs(e.touches[0].clientX - startX);
+                const dy = Math.abs(e.touches[0].clientY - startY);
+                if (dx > 10 || dy > 10) {
+                  clearTimeout(touchTimer);
+                  touchTimer = null;
+                }
+              }
               return;
             }
             e.preventDefault();
@@ -666,6 +683,7 @@ export async function renderHabits(container) {
 
         const endTouch = () => {
           clearTimeout(touchTimer);
+          touchTimer = null;
           if (touchDragging) {
             touchDragging = false;
             if (draggedEl) draggedEl.classList.remove('dragging');
