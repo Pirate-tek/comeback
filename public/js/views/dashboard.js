@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import {
   localTodayStr,
+  localTimeStr,
   formatDisplayDate,
   shortWeekday,
   esc,
@@ -75,6 +76,7 @@ export async function renderDashboard(container, { navigate }) {
                           ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
                         </div>
                         <div class="item-meta">
+                          ${h.track_time && h.completed && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                           <span>Streak: ${h.currentStreak}d</span>
                         </div>
                       </div>
@@ -180,7 +182,7 @@ export async function renderDashboard(container, { navigate }) {
     container.querySelectorAll('[data-toggle-habit]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         try {
-          await api.toggleHabit(btn.dataset.toggleHabit, today);
+          await api.toggleHabit(btn.dataset.toggleHabit, today, undefined, undefined, localTimeStr());
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');
@@ -191,7 +193,7 @@ export async function renderDashboard(container, { navigate }) {
     container.querySelectorAll('[data-toggle-atomic]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         try {
-          await api.toggleHabit(btn.dataset.toggleAtomic, today, undefined, 'atomic');
+          await api.toggleHabit(btn.dataset.toggleAtomic, today, undefined, 'atomic', localTimeStr());
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');

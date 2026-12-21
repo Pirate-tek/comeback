@@ -69,6 +69,72 @@ function stateBadgeClass(state) {
   return 'badge-high';
 }
 
+function fmtMins(mins) {
+  const h = Math.floor(mins / 60);
+  const m = Math.round(mins % 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function renderTimeChartSvg(item) {
+  const logs = item.logs || [];
+  if (logs.length === 0) {
+    return '<div class="empty-state">Check in on this habit to start plotting your time trend.</div>';
+  }
+
+  const allMins = logs.map((l) => l.minutes);
+  if (item.targetMinutes !== null) allMins.push(item.targetMinutes);
+  const minVal = Math.max(0, Math.min(...allMins) - 30);
+  const maxVal = Math.min(1440, Math.max(...allMins) + 30);
+  const span = Math.max(30, maxVal - minVal);
+
+  const w = 600;
+  const h = 150;
+  const padL = 36;
+  const padR = 12;
+  const padT = 12;
+  const padB = 22;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const stepX = logs.length > 1 ? plotW / (logs.length - 1) : plotW / 2;
+
+  const toX = (i) => +(padL + (logs.length === 1 ? plotW / 2 : i * stepX)).toFixed(1);
+  // Earlier time higher on chart (or lower? lower Y = earlier is intuitive like a clock!)
+  const toY = (m) => +(padT + ((m - minVal) / span) * plotH).toFixed(1);
+
+  const pts = logs.map((l, i) => `${toX(i)},${toY(l.minutes)}`).join(' ');
+  const midVal = Math.round((minVal + maxVal) / 2);
+
+  return `
+    <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;overflow:visible">
+      <line x1="${padL}" y1="${toY(minVal)}" x2="${w - padR}" y2="${toY(minVal)}" stroke="#252f42" stroke-width="1" />
+      <line x1="${padL}" y1="${toY(midVal)}" x2="${w - padR}" y2="${toY(midVal)}" stroke="#252f42" stroke-width="1" />
+      <line x1="${padL}" y1="${toY(maxVal)}" x2="${w - padR}" y2="${toY(maxVal)}" stroke="#252f42" stroke-width="1" />
+
+      <text x="0" y="${toY(minVal) + 3}" fill="#8b949e" font-size="9">${fmtMins(minVal)}</text>
+      <text x="0" y="${toY(midVal) + 3}" fill="#8b949e" font-size="9">${fmtMins(midVal)}</text>
+      <text x="0" y="${toY(maxVal) + 3}" fill="#8b949e" font-size="9">${fmtMins(maxVal)}</text>
+
+      ${
+        item.targetMinutes !== null
+          ? `<line x1="${padL}" y1="${toY(item.targetMinutes)}" x2="${w - padR}" y2="${toY(item.targetMinutes)}" stroke="#22c55e" stroke-opacity="0.6" stroke-dasharray="4 4" stroke-width="1.2" />`
+          : ''
+      }
+      ${logs.length > 1 ? `<polyline fill="none" stroke="#3b82f6" stroke-width="2" points="${pts}" />` : ''}
+      ${logs
+        .map((l, i) => {
+          const onTarget = item.targetMinutes !== null ? l.minutes <= item.targetMinutes : true;
+          return `
+            <circle cx="${toX(i)}" cy="${toY(l.minutes)}" r="3.5" fill="${onTarget ? '#22c55e' : '#f59e0b'}">
+              <title>${l.date}: ${l.time}${item.target_time ? ` (Target: ${item.target_time})` : ''}</title>
+            </circle>`;
+        })
+        .join('')}
+
+      <text x="${padL}" y="${h - 4}" fill="#8b949e" font-size="9">${logs[0].date.slice(5)}</text>
+      <text x="${w - padR}" y="${h - 4}" text-anchor="end" fill="#8b949e" font-size="9">${logs[logs.length - 1].date.slice(5)}</text>
+    </svg>`;
+}
+
 export async function renderAnalytics(container) {
   const today = localTodayStr();
   container.innerHTML = '<div class="loading-state">Calculating analytics…</div>';
@@ -238,6 +304,49 @@ export async function renderAnalytics(container) {
           </div>
         </section>
       </div>
+
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-header">
+          <h2 class="card-title">Time-Tracked Habits (Check-In Time)</h2>
+          <span class="muted" style="font-size:12px">Last 30 days exact check-in times</span>
+        </div>
+        ${
+          !data.timeTrackedHabits || data.timeTrackedHabits.length === 0
+            ? '<div class="empty-state">No time-tracked habits yet. Edit a habit (e.g. Wake Up) and enable "Log exact check-in time".</div>'
+            : `<div class="item-list" style="gap:14px">
+                ${data.timeTrackedHabits
+                  .map(
+                    (th) => `
+                  <div class="item-row" style="flex-direction:column;align-items:stretch;gap:12px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+                      <strong>${esc(th.name)}</strong>
+                      ${th.target_time ? `<span class="badge badge-green mono">Target: ${esc(th.target_time)}</span>` : ''}
+                    </div>
+                    <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0;gap:8px">
+                      <div class="kpi-card" style="padding:8px 10px">
+                        <div class="kpi-label">Average Time</div>
+                        <div class="kpi-value mono" style="font-size:18px">${th.avgTime || '—'}</div>
+                      </div>
+                      <div class="kpi-card" style="padding:8px 10px">
+                        <div class="kpi-label">Earliest</div>
+                        <div class="kpi-value mono" style="font-size:18px">${th.earliestTime || '—'}</div>
+                      </div>
+                      <div class="kpi-card" style="padding:8px 10px">
+                        <div class="kpi-label">Latest</div>
+                        <div class="kpi-value mono" style="font-size:18px">${th.latestTime || '—'}</div>
+                      </div>
+                      <div class="kpi-card" style="padding:8px 10px">
+                        <div class="kpi-label">On-Target %</div>
+                        <div class="kpi-value num" style="font-size:18px">${th.onTimeRate !== null ? `${th.onTimeRate}%` : '—'}</div>
+                      </div>
+                    </div>
+                    ${renderTimeChartSvg(th)}
+                  </div>`
+                  )
+                  .join('')}
+              </div>`
+        }
+      </section>
 
       <section class="card" style="margin-bottom:16px">
         <div class="card-header">

@@ -33,7 +33,7 @@ async function loadUserHabitsAndCompletions(userId) {
   const [allHabits, compRows, allTasks] = await Promise.all([
     db.queryAll('SELECT * FROM habits WHERE user_id = $1 ORDER BY id DESC', [userId]),
     db.queryAll(
-      'SELECT habit_id, date, completion_type FROM habit_completions WHERE user_id = $1 AND completed = 1',
+      'SELECT habit_id, date, completion_type, logged_time FROM habit_completions WHERE user_id = $1 AND completed = 1',
       [userId]
     ),
     db.queryAll('SELECT * FROM tasks WHERE user_id = $1', [userId]),
@@ -41,12 +41,18 @@ async function loadUserHabitsAndCompletions(userId) {
 
   const compMap = new Map();
   const typeMap = new Map();
+  const timeMap = new Map();
   for (const r of compRows) {
     if (!compMap.has(r.habit_id)) mapSet(compMap, r.habit_id, r.date);
     else compMap.get(r.habit_id).add(r.date);
 
     if (!typeMap.has(r.habit_id)) typeMap.set(r.habit_id, new Map());
     typeMap.get(r.habit_id).set(r.date, r.completion_type === 'atomic' ? 'atomic' : 'full');
+
+    if (r.logged_time) {
+      if (!timeMap.has(r.habit_id)) timeMap.set(r.habit_id, new Map());
+      timeMap.get(r.habit_id).set(r.date, r.logged_time);
+    }
   }
 
   const tasksByDueDate = new Map();
@@ -56,7 +62,7 @@ async function loadUserHabitsAndCompletions(userId) {
     tasksByDueDate.get(t.due_date).push(t);
   }
 
-  return { allHabits, compMap, typeMap, tasksByDueDate, allTasks };
+  return { allHabits, compMap, typeMap, timeMap, tasksByDueDate, allTasks };
 }
 
 function mapSet(map, key, val) {
@@ -129,7 +135,7 @@ function getDayExecutionSummary(
 router.get('/dashboard', async (req, res) => {
   try {
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
-    const [{ allHabits, compMap, typeMap, tasksByDueDate }, tasks, rawGoals, swapRows] = await Promise.all([
+    const [{ allHabits, compMap, typeMap, timeMap, tasksByDueDate }, tasks, rawGoals, swapRows] = await Promise.all([
       loadUserHabitsAndCompletions(req.userId),
       db.queryAll(
         `SELECT * FROM tasks
@@ -175,6 +181,9 @@ router.get('/dashboard', async (req, res) => {
           weekly_target: h.weekly_target,
           completed: set.has(refDate),
           completionTypeToday: typeMap.get(h.id)?.get(refDate) || null,
+          loggedTimeToday: timeMap.get(h.id)?.get(refDate) || null,
+          track_time: Boolean(h.track_time),
+          target_time: h.target_time || '',
           hasAtomicConfig: Boolean(h.atomic_version || h.anchor_cue),
           currentStreak: streaks.currentStreak,
           swappedTask: swapMap.get(h.id) || null,
@@ -368,7 +377,7 @@ router.get('/analytics', async (req, res) => {
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
     const week = getWeekRange(refDate);
 
-    const [{ allHabits, compMap, typeMap, tasksByDueDate, allTasks }, weeklyTasksRow, rawGoals] = await Promise.all([
+    const [{ allHabits, compMap, typeMap, timeMap, tasksByDueDate, allTasks }, weeklyTasksRow, rawGoals] = await Promise.all([
       loadUserHabitsAndCompletions(req.userId),
       db.queryOne(
         `SELECT COUNT(*)::int AS cnt FROM tasks
@@ -509,6 +518,54 @@ router.get('/analytics', async (req, res) => {
       .filter((h) => h.atomic_version || h.anchor_cue)
       .map((h) => evaluateHabitSystem(h, typeMap.get(h.id) || new Map(), refDate));
 
+    const toMinutes = (hhmm) => {
+      const [hh, mm] = String(hhmm).split(':').map(Number);
+      return Number.isFinite(hh) && Number.isFinite(mm) ? hh * 60 + mm : null;
+    };
+    const toHHMM = (mins) => {
+      const h = Math.floor(mins / 60);
+      const m = Math.round(mins % 60);
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    };
+
+    const timeTrackedHabits = activeHabits
+      .filter((h) => h.track_time)
+      .map((h) => {
+        const hTimes = timeMap.get(h.id) || new Map();
+        const logs = [];
+        for (const d of getDateRangeArray(thirtyDaysAgo, refDate)) {
+          const t = hTimes.get(d);
+          if (t) {
+            const mins = toMinutes(t);
+            if (mins !== null) logs.push({ date: d, time: t, minutes: mins });
+          }
+        }
+        const minsList = logs.map((l) => l.minutes);
+        const avgTime =
+          minsList.length > 0
+            ? toHHMM(Math.round(minsList.reduce((a, b) => a + b, 0) / minsList.length))
+            : null;
+        const earliestTime = minsList.length > 0 ? toHHMM(Math.min(...minsList)) : null;
+        const latestTime = minsList.length > 0 ? toHHMM(Math.max(...minsList)) : null;
+        const targetMins = h.target_time ? toMinutes(h.target_time) : null;
+        const onTimeRate =
+          targetMins !== null && logs.length > 0
+            ? Math.round((logs.filter((l) => l.minutes <= targetMins).length / logs.length) * 100)
+            : null;
+
+        return {
+          id: h.id,
+          name: h.name,
+          target_time: h.target_time || '',
+          targetMinutes: targetMins,
+          avgTime,
+          earliestTime,
+          latestTime,
+          onTimeRate,
+          logs,
+        };
+      });
+
     res.json({
       date: refDate,
       overallConsistency,
@@ -524,6 +581,7 @@ router.get('/analytics', async (req, res) => {
       consistencyBreakdown,
       habitPerformance,
       habitEvaluations,
+      timeTrackedHabits,
       heatmap,
       goals,
     });

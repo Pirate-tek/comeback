@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import {
   localTodayStr,
+  localTimeStr,
   esc,
   showToast,
   openModal,
@@ -122,6 +123,16 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
           </div>
         </div>
       </div>
+      <div class="card" style="padding:12px;background:var(--bg)">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;font-weight:600">
+          <input id="h-track-time" type="checkbox" ${habit?.track_time ? 'checked' : ''} style="width:auto;min-height:auto" />
+          Log exact check-in time (e.g. Wake-Up Time)
+        </label>
+        <div id="h-target-time-wrap" class="form-group ${habit?.track_time ? '' : 'hidden'}" style="margin-top:10px">
+          <label for="h-target-time">Target Time (optional)</label>
+          <input id="h-target-time" type="time" value="${esc(habit?.target_time || '')}" />
+        </div>
+      </div>
       <div id="h-error" class="form-error hidden"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px">
         <button type="button" class="btn" id="h-cancel">Cancel</button>
@@ -144,6 +155,10 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
 
       body.querySelectorAll('.day-pill').forEach((pill) => {
         pill.addEventListener('click', () => pill.classList.toggle('active'));
+      });
+
+      body.querySelector('#h-track-time').addEventListener('change', (e) => {
+        body.querySelector('#h-target-time-wrap').classList.toggle('hidden', !e.target.checked);
       });
 
       body.querySelector('#h-cancel').addEventListener('click', closeModal);
@@ -170,6 +185,8 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
           atomic_version: body.querySelector('#h-atomic').value.trim(),
           anchor_cue: body.querySelector('#h-cue').value.trim(),
           half_life_days: Number(body.querySelector('#h-halflife').value) || 3,
+          track_time: body.querySelector('#h-track-time').checked,
+          target_time: body.querySelector('#h-target-time').value || '',
         };
 
         try {
@@ -394,6 +411,7 @@ export async function renderHabits(container) {
                     <div class="item-meta">
                       <span>${esc(formatFreq(h))}</span>
                       ${h.anchor_cue ? `<span>Cue: ${esc(h.anchor_cue)}</span>` : ''}
+                      ${h.track_time && h.completedToday && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                       <span>Streak: <strong class="num">${h.currentStreak}</strong> (Best: ${h.longestStreak})</span>
                       <span>Month: ${h.monthlyRate ?? 0}%</span>
                     </div>
@@ -490,7 +508,7 @@ export async function renderHabits(container) {
     container.querySelectorAll('[data-toggle]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         try {
-          await api.toggleHabit(btn.dataset.toggle, selectedDate);
+          await api.toggleHabit(btn.dataset.toggle, selectedDate, undefined, undefined, localTimeStr());
           await renderHabits(container);
         } catch (err) {
           showToast(err.message, 'error');
@@ -501,7 +519,7 @@ export async function renderHabits(container) {
     container.querySelectorAll('[data-atomic]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         try {
-          await api.toggleHabit(btn.dataset.atomic, selectedDate, undefined, 'atomic');
+          await api.toggleHabit(btn.dataset.atomic, selectedDate, undefined, 'atomic', localTimeStr());
           await renderHabits(container);
         } catch (err) {
           showToast(err.message, 'error');

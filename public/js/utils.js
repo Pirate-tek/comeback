@@ -6,6 +6,13 @@ export function localTodayStr() {
   return `${y}-${m}-${d}`;
 }
 
+export function localTimeStr() {
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export function formatDisplayDate(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, m - 1, d);
