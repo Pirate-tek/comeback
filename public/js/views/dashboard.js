@@ -65,7 +65,7 @@ export async function renderDashboard(container, { navigate }) {
                 : data.habits
                     .map(
                       (h) => `
-                  <div class="item-row ${h.completed ? 'completed' : ''}">
+                  <div class="item-row ${h.completed ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}">
                     <div class="item-left">
                       <button type="button" class="check-btn ${h.completed ? 'checked' : ''}" data-toggle-habit="${h.id}" aria-label="Toggle ${esc(h.name)}">
                         ${h.completed ? '✓' : ''}
@@ -73,7 +73,6 @@ export async function renderDashboard(container, { navigate }) {
                       <div class="item-text">
                         <div class="item-title">
                           ${esc(h.name)}
-                          ${h.completionTypeToday === 'atomic' ? '<span class="badge badge-low">⚡ Atomic</span>' : ''}
                           ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
                         </div>
                         <div class="item-meta">

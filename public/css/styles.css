@@ -369,6 +369,17 @@ textarea { min-height: 76px; resize: vertical; }
 .item-row.completed { opacity: 0.72; }
 .item-row.high-priority { border-left: 3px solid var(--red); }
 .item-row.overdue { border-left: 3px solid var(--amber); }
+.item-row.atomic-habit {
+  border-color: rgba(245, 158, 11, 0.4);
+  border-left: 3px solid #f59e0b;
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.11), rgba(245, 158, 11, 0.02));
+}
+.item-row.atomic-habit .item-title { color: #fcd34d; }
+.item-row.atomic-done .check-btn.checked {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #0b0e14;
+}
 
 .item-left {
   display: flex;

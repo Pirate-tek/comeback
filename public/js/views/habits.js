@@ -375,7 +375,7 @@ export async function renderHabits(container) {
         : visibleHabits
           .map(
             (h) => `
-              <div class="item-row ${h.completedToday ? 'completed' : ''}">
+              <div class="item-row ${h.completedToday ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}">
                 <div class="item-left">
                   <button type="button"
                     class="check-btn ${h.completedToday ? 'checked' : ''}"
@@ -388,7 +388,6 @@ export async function renderHabits(container) {
                     <div class="item-title">
                       ${esc(h.name)}
                       ${h.status === 'archived' ? '<span class="badge">Archived</span>' : ''}
-                      ${h.completionTypeToday === 'atomic' ? '<span class="badge badge-low">⚡ Atomic</span>' : ''}
                       ${h.goal_title ? `<span class="badge badge-low">◎ ${esc(h.goal_title)}</span>` : ''}
                       ${h.swappedTask ? `<span class="badge badge-medium">⇄ Swapped: ${esc(h.swappedTask.title)}</span>` : ''}
                     </div>
