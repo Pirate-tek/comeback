@@ -269,7 +269,7 @@ export async function renderAnalytics(container) {
           <div class="card-header">
             <h2 class="card-title">Individual Habit Performance (30d)</h2>
           </div>
-          <div class="item-list">
+          <div class="item-list dash-scroll-list" style="max-height:310px">
             ${
               data.habitPerformance.length === 0
                 ? '<div class="empty-state">No active habits to analyze.</div>'
