@@ -7,7 +7,7 @@ const router = express.Router();
 router.use(authMiddleware);
 
 const VALID_PRIORITIES = ['high', 'medium', 'low'];
-const VALID_STATUSES = ['pending', 'completed'];
+const VALID_STATUSES = ['pending', 'completed', 'skipped'];
 
 router.get('/tasks', async (req, res) => {
   try {
@@ -16,9 +16,11 @@ router.get('/tasks', async (req, res) => {
 
     const sql = statusFilter
       ? `SELECT * FROM tasks WHERE user_id = $1 AND status = $2
-         ORDER BY due_date ASC, CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, id DESC`
+         ORDER BY due_date ASC NULLS LAST, CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, id DESC`
       : `SELECT * FROM tasks WHERE user_id = $1
-         ORDER BY status ASC, due_date ASC, CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, id DESC`;
+         ORDER BY CASE status WHEN 'pending' THEN 1 WHEN 'skipped' THEN 2 ELSE 3 END,
+                  due_date ASC NULLS LAST,
+                  CASE priority WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, id DESC`;
 
     const tasks = statusFilter
       ? await db.queryAll(sql, [req.userId, statusFilter])
@@ -36,7 +38,12 @@ router.post('/tasks', async (req, res) => {
     const title = String(req.body.title || '').trim();
     const description = String(req.body.description || '').trim();
     const priority = VALID_PRIORITIES.includes(req.body.priority) ? req.body.priority : 'medium';
-    const dueDate = isValidDateStr(req.body.due_date) ? req.body.due_date : todayUTC();
+    const dueDate =
+      req.body.due_date === null || req.body.due_date === ''
+        ? null
+        : isValidDateStr(req.body.due_date)
+        ? req.body.due_date
+        : todayUTC();
     const category = String(req.body.category || 'General').trim() || 'General';
 
     if (!title) {
@@ -73,7 +80,12 @@ router.patch('/tasks/:id', async (req, res) => {
     const priority = VALID_PRIORITIES.includes(req.body.priority)
       ? req.body.priority
       : task.priority;
-    const dueDate = isValidDateStr(req.body.due_date) ? req.body.due_date : task.due_date;
+    const dueDate =
+      req.body.due_date === null || req.body.due_date === ''
+        ? null
+        : isValidDateStr(req.body.due_date)
+        ? req.body.due_date
+        : task.due_date;
     const category =
       req.body.category !== undefined
         ? String(req.body.category).trim() || 'General'
@@ -136,6 +148,75 @@ router.patch('/tasks/:id', async (req, res) => {
   } catch (err) {
     console.error('Update task error:', err);
     res.status(500).json({ error: 'Failed to update task' });
+  }
+});
+
+router.post('/tasks/:id/skip', async (req, res) => {
+  try {
+    const task = await db.queryOne('SELECT * FROM tasks WHERE id = $1 AND user_id = $2', [
+      req.params.id,
+      req.userId,
+    ]);
+    if (!task) return res.status(404).json({ error: 'Task not found' });
+
+    const mode = req.body.mode === 'swap' ? 'swap' : 'skip';
+    const refDate = isValidDateStr(req.body.date) ? req.body.date : todayUTC();
+    const targetDate = task.due_date || refDate;
+
+    if (mode === 'skip') {
+      const updated = await db.queryOne(
+        `UPDATE tasks
+         SET status = 'skipped', completed_at = NULL, completed_date = NULL, updated_at = NOW()
+         WHERE id = $1 AND user_id = $2
+         RETURNING *`,
+        [task.id, req.userId]
+      );
+      return res.json({ mode: 'skip', task: updated });
+    }
+
+    // mode === 'swap': reschedule this ToDo to an unknown date (due_date = NULL)
+    // and ensure a replacement ToDo is scheduled for targetDate
+    let replacement = null;
+    if (req.body.replacement_task_id) {
+      const repId = parseInt(req.body.replacement_task_id, 10);
+      replacement = await db.queryOne('SELECT * FROM tasks WHERE id = $1 AND user_id = $2', [
+        repId,
+        req.userId,
+      ]);
+      if (!replacement) return res.status(404).json({ error: 'Replacement ToDo not found' });
+      if (!replacement.due_date) {
+        replacement = await db.queryOne(
+          'UPDATE tasks SET due_date = $1, updated_at = NOW() WHERE id = $2 RETURNING *',
+          [targetDate, replacement.id]
+        );
+      }
+    } else if (req.body.replacement_title && String(req.body.replacement_title).trim()) {
+      const repTitle = String(req.body.replacement_title).trim();
+      const repPriority = VALID_PRIORITIES.includes(req.body.replacement_priority)
+        ? req.body.replacement_priority
+        : task.priority;
+      replacement = await db.queryOne(
+        `INSERT INTO tasks (user_id, title, description, priority, due_date, category, status)
+         VALUES ($1, $2, '', $3, $4, 'General', 'pending')
+         RETURNING *`,
+        [req.userId, repTitle, repPriority, targetDate]
+      );
+    } else {
+      return res.status(400).json({ error: 'Select an existing ToDo or enter a new ToDo title to swap' });
+    }
+
+    const updated = await db.queryOne(
+      `UPDATE tasks
+       SET due_date = NULL, status = 'pending', completed_at = NULL, completed_date = NULL, updated_at = NOW()
+       WHERE id = $1 AND user_id = $2
+       RETURNING *`,
+      [task.id, req.userId]
+    );
+
+    res.json({ mode: 'swap', task: updated, replacement });
+  } catch (err) {
+    console.error('Skip task error:', err);
+    res.status(500).json({ error: 'Failed to skip or swap ToDo' });
   }
 });
 

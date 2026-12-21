@@ -10,8 +10,118 @@ import {
 
 let statusFilter = 'all';
 
+export function openSkipTaskModal(task, allTasks, today, onSaved) {
+  const candidates = (allTasks || []).filter(
+    (t) => t.id !== task.id && t.status === 'pending'
+  );
+
+  openModal(
+    `Skip "${task.title}"`,
+    `<div class="form-stack">
+      <div class="card" style="padding:12px">
+        <div style="font-weight:600;margin-bottom:4px">Option 1: Skip (Counts in Consistency Tracker)</div>
+        <p class="muted" style="margin:0 0 10px;font-size:12.5px">
+          Marks this ToDo as skipped for ${esc(task.due_date || today)} and records it as missed in your consistency score.
+        </p>
+        <button type="button" class="btn btn-danger btn-sm" id="skip-only-btn">Skip This ToDo</button>
+      </div>
+
+      <div class="card" style="padding:12px">
+        <div style="font-weight:600;margin-bottom:4px">Option 2: Swap with Another ToDo (Reschedule to Backlog)</div>
+        <p class="muted" style="margin:0 0 10px;font-size:12.5px">
+          Replaces it with another ToDo for ${esc(task.due_date || today)} and moves this ToDo to an unscheduled date so you can pick when to do it later (does not hurt consistency).
+        </p>
+
+        ${
+          candidates.length > 0
+            ? `<form id="swap-existing-todo" class="form-stack" style="margin-bottom:10px">
+                 <div class="form-group">
+                   <label for="rep-todo-sel">Swap with Existing ToDo</label>
+                   <select id="rep-todo-sel">
+                     ${candidates
+                       .map(
+                         (c) =>
+                           `<option value="${c.id}">${esc(c.title)}${c.due_date ? ` (${esc(c.due_date)})` : ' (Backlog)'}</option>`
+                       )
+                       .join('')}
+                   </select>
+                 </div>
+                 <button type="submit" class="btn btn-primary btn-sm">Swap &amp; Reschedule Original</button>
+               </form>`
+            : ''
+        }
+
+        <form id="swap-new-todo" class="form-stack">
+          <div class="form-group">
+            <label for="rep-todo-title">Or Create Replacement ToDo</label>
+            <input id="rep-todo-title" type="text" required placeholder="Replacement ToDo for ${esc(task.due_date || today)}" />
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn btn-sm" id="skip-cancel">Cancel</button>
+            <button type="submit" class="btn btn-sm">Create &amp; Swap</button>
+          </div>
+        </form>
+      </div>
+    </div>`,
+    (body) => {
+      body.querySelector('#skip-cancel').addEventListener('click', closeModal);
+
+      body.querySelector('#skip-only-btn').addEventListener('click', async () => {
+        try {
+          await api.skipTask(task.id, { mode: 'skip', date: today });
+          showToast('ToDo skipped (recorded in consistency)', 'info');
+          closeModal();
+          await onSaved();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      const existingForm = body.querySelector('#swap-existing-todo');
+      if (existingForm) {
+        existingForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const repId = Number(body.querySelector('#rep-todo-sel').value);
+          try {
+            await api.skipTask(task.id, {
+              mode: 'swap',
+              replacement_task_id: repId,
+              date: today,
+            });
+            showToast('Swapped & moved original ToDo to Backlog', 'success');
+            closeModal();
+            await onSaved();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      }
+
+      body.querySelector('#swap-new-todo').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const title = body.querySelector('#rep-todo-title').value.trim();
+        if (!title) return;
+        try {
+          await api.skipTask(task.id, {
+            mode: 'swap',
+            replacement_title: title,
+            date: today,
+          });
+          showToast('Replacement created & original moved to Backlog', 'success');
+          closeModal();
+          await onSaved();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+  );
+}
+
 function openTaskModal(task, onSaved) {
   const isEdit = Boolean(task);
+  const dueVal = isEdit ? task.due_date || '' : localTodayStr();
+
   openModal(
     isEdit ? 'Edit ToDo' : 'New ToDo',
     `<form id="task-form" class="form-stack">
@@ -33,8 +143,8 @@ function openTaskModal(task, onSaved) {
           </select>
         </div>
         <div class="form-group">
-          <label for="t-due">Due Date</label>
-          <input id="t-due" type="date" required value="${esc(task?.due_date || localTodayStr())}" />
+          <label for="t-due">Due Date (leave empty for Backlog)</label>
+          <input id="t-due" type="date" value="${esc(dueVal)}" />
         </div>
       </div>
       <div id="t-error" class="form-error hidden"></div>
@@ -53,15 +163,15 @@ function openTaskModal(task, onSaved) {
           title: body.querySelector('#t-title').value.trim(),
           description: body.querySelector('#t-desc').value.trim(),
           priority: body.querySelector('#t-priority').value,
-          due_date: body.querySelector('#t-due').value,
+          due_date: body.querySelector('#t-due').value || null,
         };
         try {
           if (isEdit) {
             await api.updateTask(task.id, payload);
-            showToast('Task updated', 'success');
+            showToast('ToDo updated', 'success');
           } else {
             await api.createTask(payload);
-            showToast('Task created', 'success');
+            showToast('ToDo created', 'success');
           }
           closeModal();
           await onSaved();
@@ -80,10 +190,11 @@ export async function renderTasks(container) {
 
   try {
     const data = await api.tasks(today);
-    const filtered =
-      statusFilter === 'all'
-        ? data.tasks
-        : data.tasks.filter((t) => t.status === statusFilter);
+    const filtered = data.tasks.filter((t) => {
+      if (statusFilter === 'all') return true;
+      if (statusFilter === 'backlog') return !t.due_date && t.status === 'pending';
+      return t.status === statusFilter;
+    });
 
     const groups = [
       { key: 'high', label: 'Must Do (High Priority)' },
@@ -102,6 +213,8 @@ export async function renderTasks(container) {
             <option value="all" ${statusFilter === 'all' ? 'selected' : ''}>All ToDos</option>
             <option value="pending" ${statusFilter === 'pending' ? 'selected' : ''}>Pending</option>
             <option value="completed" ${statusFilter === 'completed' ? 'selected' : ''}>Completed</option>
+            <option value="skipped" ${statusFilter === 'skipped' ? 'selected' : ''}>Skipped</option>
+            <option value="backlog" ${statusFilter === 'backlog' ? 'selected' : ''}>Backlog (No Date)</option>
           </select>
           <button type="button" class="btn btn-primary btn-sm" id="add-task-btn">+ New ToDo</button>
         </div>
@@ -123,23 +236,29 @@ export async function renderTasks(container) {
                     <div class="item-list">
                       ${items
                         .map((t) => {
-                          const isOverdue = t.due_date < today && t.status === 'pending';
+                          const isOverdue = Boolean(t.due_date) && t.due_date < today && t.status === 'pending';
+                          const isSkipped = t.status === 'skipped';
                           return `
-                            <div class="item-row ${t.status === 'completed' ? 'completed' : ''} ${g.key === 'high' && t.status === 'pending' ? 'high-priority' : isOverdue ? 'overdue' : ''}">
+                            <div class="item-row ${t.status === 'completed' || isSkipped ? 'completed' : ''} ${g.key === 'high' && t.status === 'pending' ? 'high-priority' : isOverdue ? 'overdue' : ''}">
                               <div class="item-left">
                                 <button type="button" class="check-btn ${t.status === 'completed' ? 'checked' : ''}" data-toggle="${t.id}" data-status="${t.status}">
-                                  ${t.status === 'completed' ? '✓' : ''}
+                                  ${t.status === 'completed' ? '✓' : isSkipped ? '–' : ''}
                                 </button>
                                 <div class="item-text">
-                                  <div class="item-title">${esc(t.title)}</div>
+                                  <div class="item-title">
+                                    ${esc(t.title)}
+                                    ${isSkipped ? '<span class="badge badge-medium">Skipped</span>' : ''}
+                                    ${!t.due_date && t.status === 'pending' ? '<span class="badge">Backlog</span>' : ''}
+                                  </div>
                                   <div class="item-meta">
                                     <span class="mono" style="${isOverdue ? 'color:var(--amber)' : ''}">
-                                      Due: ${esc(t.due_date)}${isOverdue ? ' (Overdue)' : ''}
+                                      ${t.due_date ? `Due: ${esc(t.due_date)}${isOverdue ? ' (Overdue)' : ''}` : 'No date (Backlog)'}
                                     </span>
                                   </div>
                                 </div>
                               </div>
                               <div style="display:flex;gap:4px;flex-shrink:0">
+                                ${t.status === 'pending' ? `<button type="button" class="btn btn-ghost btn-sm" data-skip="${t.id}">Skip</button>` : ''}
                                 <button type="button" class="btn btn-ghost btn-sm" data-edit="${t.id}">Edit</button>
                                 <button type="button" class="btn btn-ghost btn-sm" data-delete="${t.id}">Delete</button>
                               </div>
@@ -174,6 +293,13 @@ export async function renderTasks(container) {
         } catch (err) {
           showToast(err.message, 'error');
         }
+      });
+    });
+
+    container.querySelectorAll('[data-skip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const task = data.tasks.find((t) => String(t.id) === btn.dataset.skip);
+        if (task) openSkipTaskModal(task, data.tasks, today, () => renderTasks(container));
       });
     });
 

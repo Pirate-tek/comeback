@@ -6,6 +6,7 @@ import {
   esc,
   showToast,
 } from '../utils.js';
+import { openSkipTaskModal } from './tasks.js';
 
 export async function renderDashboard(container, { navigate }) {
   const today = localTodayStr();
@@ -113,6 +114,7 @@ export async function renderDashboard(container, { navigate }) {
                               </div>
                             </div>
                           </div>
+                          ${t.status === 'pending' ? `<button type="button" class="btn btn-ghost btn-sm" data-skip-task="${t.id}">Skip</button>` : ''}
                         </div>`;
                     })
                     .join('')
@@ -200,6 +202,17 @@ export async function renderDashboard(container, { navigate }) {
         } catch (err) {
           showToast(err.message, 'error');
         }
+      });
+    });
+
+    container.querySelectorAll('[data-skip-task]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const task = data.tasks.find((t) => String(t.id) === btn.dataset.skipTask);
+        if (!task) return;
+        const allTasksRes = await api.tasks(today).catch(() => ({ tasks: data.tasks }));
+        openSkipTaskModal(task, allTasksRes.tasks || data.tasks, today, () =>
+          renderDashboard(container, { navigate })
+        );
       });
     });
   } catch (err) {

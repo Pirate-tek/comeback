@@ -61,6 +61,7 @@ export const api = {
   tasks: (date) => request(`/tasks?date=${encodeURIComponent(date)}`),
   createTask: (body) => request('/tasks', { method: 'POST', body }),
   updateTask: (id, body) => request(`/tasks/${id}`, { method: 'PATCH', body }),
+  skipTask: (id, body) => request(`/tasks/${id}/skip`, { method: 'POST', body }),
   deleteTask: (id) => request(`/tasks/${id}`, { method: 'DELETE' }),
 
   goals: () => request('/goals'),

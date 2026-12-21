@@ -61,9 +61,9 @@ async function ensureSchema() {
         title TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
         priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('high', 'medium', 'low')),
-        due_date TEXT NOT NULL,
+        due_date TEXT,
         category TEXT NOT NULL DEFAULT 'General',
-        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed')),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'skipped')),
         completed_date TEXT,
         completed_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -115,6 +115,10 @@ async function ensureSchema() {
 
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS interval_days INTEGER NOT NULL DEFAULT 2;
       ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed_date TEXT;
+      ALTER TABLE tasks ALTER COLUMN due_date DROP NOT NULL;
+      ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_status_check;
+      ALTER TABLE tasks ADD CONSTRAINT tasks_status_check
+        CHECK (status IN ('pending', 'completed', 'skipped'));
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS monthly_target INTEGER NOT NULL DEFAULT 10;
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS goal_id INTEGER REFERENCES goals(id) ON DELETE SET NULL;
       ALTER TABLE habits DROP CONSTRAINT IF EXISTS habits_frequency_type_check;

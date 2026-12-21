@@ -45,6 +45,7 @@ async function loadUserHabitsAndCompletions(userId) {
 
   const tasksByDueDate = new Map();
   for (const t of allTasks) {
+    if (!t.due_date) continue;
     if (!tasksByDueDate.has(t.due_date)) tasksByDueDate.set(t.due_date, []);
     tasksByDueDate.get(t.due_date).push(t);
   }
@@ -442,7 +443,9 @@ router.get('/analytics', async (req, res) => {
       };
     });
 
-    const tasksLast30 = allTasks.filter((t) => t.due_date >= thirtyDaysAgo && t.due_date <= refDate);
+    const tasksLast30 = allTasks.filter(
+      (t) => t.due_date && t.due_date >= thirtyDaysAgo && t.due_date <= refDate
+    );
     const todoOnTimeRate =
       tasksLast30.length > 0
         ? Math.round((tasksLast30.filter(isTaskCompletedOnTime).length / tasksLast30.length) * 100)
