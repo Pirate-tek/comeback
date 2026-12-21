@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, swrLoad } from '../api.js';
 import { localTodayStr, shortWeekday, esc } from '../utils.js';
 
 function heatClass(cell) {
@@ -137,12 +137,13 @@ function renderTimeChartSvg(item) {
 
 export async function renderAnalytics(container) {
   const today = localTodayStr();
-  container.innerHTML = '<div class="loading-state">Calculating analytics…</div>';
-
   try {
-    const data = await api.analytics(today);
-
-    container.innerHTML = `
+    await swrLoad(
+      container,
+      `/analytics?date=${encodeURIComponent(today)}`,
+      () => api.analytics(today),
+      (data) => {
+        container.innerHTML = `
       <div class="page-header">
         <div>
           <h1>Analytics &amp; Performance</h1>
@@ -427,6 +428,9 @@ export async function renderAnalytics(container) {
         </div>
       </section>
     `;
+      },
+      'Calculating analytics…'
+    );
   } catch (err) {
     container.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
   }

@@ -1,4 +1,7 @@
 const TOKEN_KEY = 'comeback_token';
+const USER_KEY = 'comeback_user';
+const CACHE_PREFIX = 'cb_cache_';
+const memCache = new Map();
 
 export function getToken() {
   return localStorage.getItem(TOKEN_KEY);
@@ -6,7 +9,58 @@ export function getToken() {
 
 export function setToken(token) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  else {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
+}
+
+export function getCachedUser() {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedUser(user) {
+  if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
+  else localStorage.removeItem(USER_KEY);
+}
+
+export function getCached(key) {
+  if (memCache.has(key)) return memCache.get(key);
+  try {
+    const raw = sessionStorage.getItem(CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    memCache.set(key, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function setCached(key, data) {
+  memCache.set(key, data);
+  try {
+    sessionStorage.setItem(CACHE_PREFIX + key, JSON.stringify(data));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function clearApiCache() {
+  memCache.clear();
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith(CACHE_PREFIX)) sessionStorage.removeItem(k);
+    }
+  } catch {
+    // Ignore
+  }
 }
 
 async function request(path, options = {}) {
@@ -14,6 +68,7 @@ async function request(path, options = {}) {
   if (dot) dot.classList.add('syncing');
 
   try {
+    const method = (options.method || 'GET').toUpperCase();
     const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -29,6 +84,12 @@ async function request(path, options = {}) {
       const err = new Error(data.error || `Request failed (${res.status})`);
       err.status = res.status;
       throw err;
+    }
+
+    if (method === 'GET') {
+      setCached(path, data);
+    } else {
+      clearApiCache();
     }
     return data;
   } finally {
@@ -82,3 +143,21 @@ export const api = {
   calendarDay: (date) => request(`/calendar/day?date=${encodeURIComponent(date)}`),
   analytics: (date) => request(`/analytics?date=${encodeURIComponent(date)}`),
 };
+
+let renderSeq = 0;
+export async function swrLoad(container, cacheKey, fetcher, renderFn, loadingText = 'Loading…') {
+  const seq = String(++renderSeq);
+  container.dataset.renderSeq = seq;
+
+  const cached = cacheKey ? getCached(cacheKey) : null;
+  if (cached) {
+    renderFn(cached);
+  } else if (!container.firstElementChild || container.querySelector('.loading-state')) {
+    container.innerHTML = `<div class="loading-state">${loadingText}</div>`;
+  }
+
+  const fresh = await fetcher();
+  if (container.dataset.renderSeq === seq) {
+    renderFn(fresh);
+  }
+}

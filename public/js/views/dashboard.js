@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, swrLoad } from '../api.js';
 import {
   localTodayStr,
   localTimeStr,
@@ -11,12 +11,13 @@ import { openSkipTaskModal } from './tasks.js';
 
 export async function renderDashboard(container, { navigate }) {
   const today = localTodayStr();
-  container.innerHTML = '<div class="loading-state">Loading dashboard…</div>';
-
   try {
-    const data = await api.dashboard(today);
-
-    const priorityLabel = { high: 'Must Do', medium: 'Should Do', low: 'Could Do' };
+    await swrLoad(
+      container,
+      `/dashboard?date=${encodeURIComponent(today)}`,
+      () => api.dashboard(today),
+      (data) => {
+        const priorityLabel = { high: 'Must Do', medium: 'Should Do', low: 'Could Do' };
 
     container.innerHTML = `
       <div class="page-header">
@@ -226,6 +227,9 @@ export async function renderDashboard(container, { navigate }) {
         );
       });
     });
+      },
+      'Loading dashboard…'
+    );
   } catch (err) {
     container.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
   }

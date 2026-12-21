@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, swrLoad } from '../api.js';
 import {
   localTodayStr,
   esc,
@@ -186,11 +186,13 @@ function openTaskModal(task, onSaved) {
 
 export async function renderTasks(container) {
   const today = localTodayStr();
-  container.innerHTML = '<div class="loading-state">Loading tasks…</div>';
-
   try {
-    const data = await api.tasks(today);
-    const filtered = data.tasks.filter((t) => {
+    await swrLoad(
+      container,
+      `/tasks?date=${encodeURIComponent(today)}`,
+      () => api.tasks(today),
+      (data) => {
+        const filtered = data.tasks.filter((t) => {
       if (statusFilter === 'all') return true;
       if (statusFilter === 'backlog') return !t.due_date && t.status === 'pending';
       return t.status === statusFilter;
@@ -319,6 +321,9 @@ export async function renderTasks(container) {
         });
       });
     });
+      },
+      'Loading tasks…'
+    );
   } catch (err) {
     container.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
   }

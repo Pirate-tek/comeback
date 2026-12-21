@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, getCached } from '../api.js';
 import {
   localTodayStr,
   localTimeStr,
@@ -353,12 +353,12 @@ async function openHistoryModal(habitId) {
 }
 
 export async function renderHabits(container) {
-  container.innerHTML = '<div class="loading-state">Loading habits…</div>';
-  try {
-    const [data, goalsData] = await Promise.all([
-      api.habits(selectedDate, showArchived || showAllHabits),
-      api.goals(),
-    ]);
+  const inc = showArchived || showAllHabits;
+  const hKey = `/habits?date=${encodeURIComponent(selectedDate)}&includeArchived=${inc}`;
+  const cachedH = getCached(hKey);
+  const cachedG = getCached('/goals');
+
+  const draw = ([data, goalsData]) => {
     const goals = goalsData.goals || [];
     const existingCategories = data.habits.map((h) => h.category).filter(Boolean);
 
@@ -571,6 +571,17 @@ export async function renderHabits(container) {
         );
       });
     });
+  };
+
+  if (cachedH && cachedG) {
+    draw([cachedH, cachedG]);
+  } else if (!container.firstElementChild || container.querySelector('.loading-state')) {
+    container.innerHTML = '<div class="loading-state">Loading habits…</div>';
+  }
+
+  try {
+    const fresh = await Promise.all([api.habits(selectedDate, inc), api.goals()]);
+    draw(fresh);
   } catch (err) {
     container.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
   }

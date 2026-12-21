@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, getCached } from '../api.js';
 import { localTodayStr, formatDisplayDate, esc } from '../utils.js';
 
 let currentMonth = localTodayStr().slice(0, 7);
@@ -17,19 +17,12 @@ function monthLabel(monthStr) {
 
 export async function renderCalendar(container, { onlyDay = false } = {}) {
   const today = localTodayStr();
-  const hasExisting = Boolean(container.querySelector('.calendar-grid'));
-  if (!hasExisting) {
-    container.innerHTML = '<div class="loading-state">Loading calendar…</div>';
-  } else if (onlyDay) {
-    const dayPanel = container.querySelector('#cal-day-panel');
-    if (dayPanel) dayPanel.style.opacity = '0.6';
-  }
+  const cKey = `/calendar?month=${encodeURIComponent(currentMonth)}`;
+  const dKey = `/calendar/day?date=${encodeURIComponent(selectedDay)}`;
+  const cachedC = getCached(cKey);
+  const cachedD = getCached(dKey);
 
-  try {
-    const [calData, dayData] = await Promise.all([
-      api.calendar(currentMonth),
-      api.calendarDay(selectedDay),
-    ]);
+  const draw = ([calData, dayData]) => {
 
     const [y, m] = currentMonth.split('-').map(Number);
     const firstWeekday = new Date(y, m - 1, 1).getDay(); // 0=Sun..6=Sat
@@ -149,6 +142,23 @@ export async function renderCalendar(container, { onlyDay = false } = {}) {
         renderCalendar(container, { onlyDay: true });
       });
     });
+  };
+
+  if (cachedC && cachedD) {
+    draw([cachedC, cachedD]);
+  } else if (!container.querySelector('.calendar-grid')) {
+    container.innerHTML = '<div class="loading-state">Loading calendar…</div>';
+  } else if (onlyDay) {
+    const dayPanel = container.querySelector('#cal-day-panel');
+    if (dayPanel) dayPanel.style.opacity = '0.6';
+  }
+
+  try {
+    const fresh = await Promise.all([
+      api.calendar(currentMonth),
+      api.calendarDay(selectedDay),
+    ]);
+    draw(fresh);
   } catch (err) {
     container.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
   }

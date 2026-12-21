@@ -4,6 +4,8 @@ const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
 
 const pool = new Pool({
   connectionString,
+  max: 3,
+  idleTimeoutMillis: 10000,
   ssl:
     connectionString && !connectionString.includes('localhost') && !connectionString.includes('127.0.0.1')
       ? { rejectUnauthorized: false }
@@ -17,7 +19,14 @@ async function ensureSchema() {
     throw new Error('DATABASE_URL environment variable is not set');
   }
   if (!schemaReadyPromise) {
-    schemaReadyPromise = pool.query(`
+    schemaReadyPromise = (async () => {
+      const check = await pool.query(
+        `SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'habit_completions' AND column_name = 'logged_time'
+         LIMIT 1`
+      );
+      if (check.rowCount > 0) return;
+      await pool.query(`
       CREATE TABLE IF NOT EXISTS users (
         id SERIAL PRIMARY KEY,
         email TEXT NOT NULL UNIQUE,
@@ -139,7 +148,8 @@ async function ensureSchema() {
       ALTER TABLE habits ADD CONSTRAINT habits_frequency_type_check
         CHECK (frequency_type IN ('daily', 'weekdays', 'custom_weekly', 'every_n_days', 'custom_monthly'));
       CREATE INDEX IF NOT EXISTS idx_habits_goal ON habits(goal_id);
-    `).catch((err) => {
+    `);
+    })().catch((err) => {
       schemaReadyPromise = null;
       throw err;
     });

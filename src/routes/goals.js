@@ -49,12 +49,54 @@ async function attachMilestones(goal) {
 
 router.get('/goals', async (req, res) => {
   try {
-    const goals = await db.queryAll(
-      `SELECT * FROM goals WHERE user_id = $1
-       ORDER BY CASE status WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 ELSE 3 END, id DESC`,
-      [req.userId]
-    );
-    const enriched = await Promise.all(goals.map(attachMilestones));
+    const [goals, allMilestones, allLinkedHabits] = await Promise.all([
+      db.queryAll(
+        `SELECT * FROM goals WHERE user_id = $1
+         ORDER BY CASE status WHEN 'active' THEN 1 WHEN 'on_hold' THEN 2 ELSE 3 END, id DESC`,
+        [req.userId]
+      ),
+      db.queryAll(
+        'SELECT * FROM goal_milestones WHERE user_id = $1 ORDER BY sort_order ASC, id ASC',
+        [req.userId]
+      ),
+      db.queryAll(
+        "SELECT id, goal_id, name, category, frequency_type, frequency_days, weekly_target, interval_days, monthly_target, start_date FROM habits WHERE user_id = $1 AND goal_id IS NOT NULL AND status = 'active' ORDER BY id ASC",
+        [req.userId]
+      ),
+    ]);
+
+    const msByGoal = new Map();
+    for (const m of allMilestones) {
+      if (!msByGoal.has(m.goal_id)) msByGoal.set(m.goal_id, []);
+      msByGoal.get(m.goal_id).push({ ...m, completed: m.completed === 1 });
+    }
+    const habitsByGoal = new Map();
+    for (const h of allLinkedHabits) {
+      if (!habitsByGoal.has(h.goal_id)) habitsByGoal.set(h.goal_id, []);
+      habitsByGoal.get(h.goal_id).push(h);
+    }
+
+    const enriched = goals.map((g) => {
+      const milestones = msByGoal.get(g.id) || [];
+      const linkedHabits = habitsByGoal.get(g.id) || [];
+      const total = milestones.length;
+      const completedCount = milestones.filter((m) => m.completed).length;
+      const progress =
+        total > 0
+          ? Math.round((completedCount / total) * 100)
+          : g.status === 'completed'
+          ? 100
+          : 0;
+      return {
+        ...g,
+        milestones,
+        linkedHabits,
+        completedMilestones: completedCount,
+        totalMilestones: total,
+        progress,
+      };
+    });
+
     res.json({ goals: enriched });
   } catch (err) {
     console.error('Get goals error:', err);

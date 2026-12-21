@@ -1,4 +1,4 @@
-import { api, getToken, setToken } from './api.js';
+import { api, getToken, setToken, getCachedUser, setCachedUser, clearApiCache } from './api.js';
 import { localTodayStr, formatDisplayDate, closeModal, showToast } from './utils.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderHabits } from './views/habits.js';
@@ -67,6 +67,7 @@ function showApp() {
 
 function logout() {
   setToken(null);
+  clearApiCache();
   currentUser = null;
   showAuth();
 }
@@ -100,6 +101,7 @@ document.getElementById('auth-form').addEventListener('submit', async (e) => {
         : await api.login({ email, password });
 
     setToken(res.token);
+    setCachedUser(res.user);
     currentUser = res.user;
     showApp();
     await navigate('dashboard');
@@ -143,14 +145,35 @@ async function boot() {
     showAuth();
     return;
   }
+
+  const cachedUser = getCachedUser();
+  if (cachedUser) {
+    currentUser = cachedUser;
+    showApp();
+    navigate('dashboard');
+    api
+      .me()
+      .then((res) => {
+        currentUser = res.user;
+        setCachedUser(res.user);
+        updateHeaderUser();
+      })
+      .catch((err) => {
+        if (err.status === 401) {
+          logout();
+        }
+      });
+    return;
+  }
+
   try {
     const res = await api.me();
     currentUser = res.user;
+    setCachedUser(res.user);
     showApp();
     await navigate('dashboard');
   } catch {
-    setToken(null);
-    showAuth();
+    logout();
   }
 }
 

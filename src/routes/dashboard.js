@@ -135,7 +135,7 @@ function getDayExecutionSummary(
 router.get('/dashboard', async (req, res) => {
   try {
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
-    const [{ allHabits, compMap, typeMap, timeMap, tasksByDueDate }, tasks, rawGoals, swapRows] = await Promise.all([
+    const [{ allHabits, compMap, typeMap, timeMap, tasksByDueDate }, tasks, rawGoals, allMilestones, swapRows] = await Promise.all([
       loadUserHabitsAndCompletions(req.userId),
       db.queryAll(
         `SELECT * FROM tasks
@@ -150,6 +150,9 @@ router.get('/dashboard', async (req, res) => {
         "SELECT * FROM goals WHERE user_id = $1 AND status = 'active' ORDER BY id DESC LIMIT 5",
         [req.userId]
       ),
+      db.queryAll('SELECT goal_id, completed FROM goal_milestones WHERE user_id = $1', [
+        req.userId,
+      ]),
       db.queryAll(
         `SELECT hs.habit_id, hs.task_id, t.title, t.status
          FROM habit_swaps hs
@@ -223,24 +226,26 @@ router.get('/dashboard', async (req, res) => {
           )
         : 0;
 
-    const goals = await Promise.all(
-      rawGoals.map(async (g) => {
-        const ms = await db.queryAll('SELECT completed FROM goal_milestones WHERE goal_id = $1', [
-          g.id,
-        ]);
-        const total = ms.length;
-        const done = ms.filter((m) => m.completed === 1).length;
-        return {
-          id: g.id,
-          title: g.title,
-          category: g.category,
-          target_date: g.target_date,
-          completedMilestones: done,
-          totalMilestones: total,
-          progress: total > 0 ? Math.round((done / total) * 100) : 0,
-        };
-      })
-    );
+    const msByGoal = new Map();
+    for (const m of allMilestones) {
+      if (!msByGoal.has(m.goal_id)) msByGoal.set(m.goal_id, []);
+      msByGoal.get(m.goal_id).push(m);
+    }
+
+    const goals = rawGoals.map((g) => {
+      const ms = msByGoal.get(g.id) || [];
+      const total = ms.length;
+      const done = ms.filter((m) => m.completed === 1).length;
+      return {
+        id: g.id,
+        title: g.title,
+        category: g.category,
+        target_date: g.target_date,
+        completedMilestones: done,
+        totalMilestones: total,
+        progress: total > 0 ? Math.round((done / total) * 100) : 0,
+      };
+    });
 
     res.json({
       date: refDate,

@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { api, getCached } from '../api.js';
 import {
   localTodayStr,
   esc,
@@ -260,10 +260,12 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
 }
 
 export async function renderGoals(container) {
-  container.innerHTML = '<div class="loading-state">Loading long-term goals…</div>';
-  try {
-    const today = localTodayStr();
-    const [data, habitsData] = await Promise.all([api.goals(), api.habits(today, false)]);
+  const today = localTodayStr();
+  const hKey = `/habits?date=${encodeURIComponent(today)}&includeArchived=false`;
+  const cachedG = getCached('/goals');
+  const cachedH = getCached(hKey);
+
+  const draw = ([data, habitsData]) => {
     const allHabits = habitsData.habits || [];
 
     container.innerHTML = `
@@ -427,6 +429,17 @@ export async function renderGoals(container) {
         }
       });
     });
+  };
+
+  if (cachedG && cachedH) {
+    draw([cachedG, cachedH]);
+  } else if (!container.firstElementChild || container.querySelector('.loading-state')) {
+    container.innerHTML = '<div class="loading-state">Loading long-term goals…</div>';
+  }
+
+  try {
+    const fresh = await Promise.all([api.goals(), api.habits(today, false)]);
+    draw(fresh);
   } catch (err) {
     container.innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
   }
