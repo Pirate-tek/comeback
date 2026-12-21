@@ -59,7 +59,7 @@ export async function renderDashboard(container, { navigate }) {
             <h2 class="card-title">Today's Habits</h2>
             <button type="button" class="btn btn-ghost btn-sm" data-nav="habits">Manage →</button>
           </div>
-          <div class="item-list" id="dash-habits-list">
+          <div class="item-list dash-scroll-list" id="dash-habits-list">
             ${data.habits.length === 0
         ? '<div class="empty-state">No habits scheduled today. Add one in Habits.</div>'
         : data.habits
@@ -94,7 +94,7 @@ export async function renderDashboard(container, { navigate }) {
             <h2 class="card-title">Today's ToDo &amp; Overdue</h2>
             <button type="button" class="btn btn-ghost btn-sm" data-nav="tasks">Manage →</button>
           </div>
-          <div class="item-list" id="dash-tasks-list">
+          <div class="item-list dash-scroll-list" id="dash-tasks-list">
             ${data.tasks.length === 0
         ? '<div class="empty-state">No tasks scheduled for today.</div>'
         : data.tasks

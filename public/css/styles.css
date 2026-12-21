@@ -356,6 +356,16 @@ textarea { min-height: 76px; resize: vertical; }
 
 /* Lists & Items */
 .item-list { display: flex; flex-direction: column; gap: 8px; }
+.dash-scroll-list {
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.dash-scroll-list::-webkit-scrollbar { width: 5px; }
+.dash-scroll-list::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+}
 .item-row {
   display: flex;
   align-items: center;
