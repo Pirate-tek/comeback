@@ -6,7 +6,6 @@ const {
   isValidMonthStr,
   todayUTC,
   addDays,
-  diffDays,
   getWeekRange,
   getMonthRange,
   getDateRangeArray,
@@ -503,69 +502,24 @@ router.get('/analytics', async (req, res) => {
       missedDays: scheduled30.filter((d) => d.percentage === 0).length,
     };
 
-    const allGoalMilestones = await db.queryAll(
-      'SELECT goal_id, completed FROM goal_milestones WHERE user_id = $1',
-      [req.userId]
+    const goals = await Promise.all(
+      rawGoals.map(async (g) => {
+        const ms = await db.queryAll('SELECT completed FROM goal_milestones WHERE goal_id = $1', [
+          g.id,
+        ]);
+        const total = ms.length;
+        const done = ms.filter((m) => m.completed === 1).length;
+        return {
+          id: g.id,
+          title: g.title,
+          category: g.category,
+          status: g.status,
+          progress: total > 0 ? Math.round((done / total) * 100) : g.status === 'completed' ? 100 : 0,
+          completedMilestones: done,
+          totalMilestones: total,
+        };
+      })
     );
-    const analyticsMsByGoal = new Map();
-    for (const m of allGoalMilestones) {
-      if (!analyticsMsByGoal.has(m.goal_id)) analyticsMsByGoal.set(m.goal_id, []);
-      analyticsMsByGoal.get(m.goal_id).push(m);
-    }
-
-    const fourteenAgo = addDays(refDate, -13);
-    const last14Dates = getDateRangeArray(fourteenAgo, refDate);
-
-    const goals = rawGoals.map((g) => {
-      const ms = analyticsMsByGoal.get(g.id) || [];
-      const total = ms.length;
-      const done = ms.filter((m) => m.completed === 1).length;
-      const milestoneProgress =
-        total > 0 ? Math.round((done / total) * 100) : g.status === 'completed' ? 100 : 0;
-
-      const linked = activeHabits.filter((h) => Number(h.goal_id) === Number(g.id));
-      let totalHabitReps = 0;
-      const habitRates = [];
-      for (const h of linked) {
-        const set = compMap.get(h.id) || new Set();
-        totalHabitReps += set.size;
-        const r = computeHabitRate(h, set, thirtyDaysAgo, refDate);
-        if (r.rate !== null) habitRates.push(r.rate);
-      }
-      const habitConsistency =
-        habitRates.length > 0
-          ? Math.round(habitRates.reduce((a, b) => a + b, 0) / habitRates.length)
-          : 0;
-
-      const last14Days = last14Dates.map((d) => {
-        if (linked.length === 0) return { date: d, state: 'none' };
-        const s = getDayHabitSummary(linked, compMap, d, false);
-        if (s.totalCount === 0) return { date: d, state: 'unscheduled' };
-        if (s.percentage === 100) return { date: d, state: 'all' };
-        if (s.percentage > 0) return { date: d, state: 'partial' };
-        return { date: d, state: 'miss' };
-      });
-
-      const daysLeft = g.target_date ? diffDays(refDate, g.target_date) : null;
-      const displayScore = total > 0 ? milestoneProgress : habitConsistency;
-
-      return {
-        id: g.id,
-        title: g.title,
-        status: g.status,
-        target_date: g.target_date,
-        daysLeft,
-        progress: milestoneProgress,
-        completedMilestones: done,
-        totalMilestones: total,
-        linkedHabitsCount: linked.length,
-        linkedHabitNames: linked.map((h) => h.name),
-        habitConsistency,
-        totalHabitReps,
-        displayScore,
-        last14Days,
-      };
-    });
 
     const habitEvaluations = activeHabits
       .filter((h) => h.atomic_version || h.anchor_cue)
