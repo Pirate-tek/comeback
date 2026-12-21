@@ -28,7 +28,7 @@ export async function renderAnalytics(container) {
         <div class="kpi-card">
           <div class="kpi-label">Overall Consistency</div>
           <div class="kpi-value num">${data.overallConsistency}%</div>
-          <div class="kpi-sub">Scheduled habits completed</div>
+          <div class="kpi-sub">ToDos on-time: ${data.todoOnTimeRate !== null && data.todoOnTimeRate !== undefined ? `${data.todoOnTimeRate}%` : '—'}</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Best Performing</div>

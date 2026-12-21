@@ -64,6 +64,7 @@ async function ensureSchema() {
         due_date TEXT NOT NULL,
         category TEXT NOT NULL DEFAULT 'General',
         status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed')),
+        completed_date TEXT,
         completed_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -113,6 +114,7 @@ async function ensureSchema() {
       CREATE INDEX IF NOT EXISTS idx_milestones_goal ON goal_milestones(goal_id);
 
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS interval_days INTEGER NOT NULL DEFAULT 2;
+      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed_date TEXT;
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS monthly_target INTEGER NOT NULL DEFAULT 10;
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS goal_id INTEGER REFERENCES goals(id) ON DELETE SET NULL;
       ALTER TABLE habits DROP CONSTRAINT IF EXISTS habits_frequency_type_check;

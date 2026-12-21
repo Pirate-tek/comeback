@@ -32,7 +32,7 @@ export async function renderDashboard(container, { navigate }) {
         <div class="kpi-card">
           <div class="kpi-label">Daily Completion</div>
           <div class="kpi-value num">${data.dailyCompletionPct}%</div>
-          <div class="kpi-sub">${data.completedToday} of ${data.totalTodayHabits} habits done</div>
+          <div class="kpi-sub">${data.completedToday}/${data.totalTodayHabits} habits · ${data.completedTodayTodos ?? 0}/${data.totalTodayTodos ?? 0} ToDos</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Current Streak</div>
@@ -192,7 +192,10 @@ export async function renderDashboard(container, { navigate }) {
       btn.addEventListener('click', async () => {
         const nextStatus = btn.dataset.status === 'completed' ? 'pending' : 'completed';
         try {
-          await api.updateTask(btn.dataset.toggleTask, { status: nextStatus });
+          await api.updateTask(btn.dataset.toggleTask, {
+            status: nextStatus,
+            completed_date: nextStatus === 'completed' ? today : null,
+          });
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');

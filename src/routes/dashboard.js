@@ -22,12 +22,19 @@ const {
 const router = express.Router();
 router.use(authMiddleware);
 
+function isTaskCompletedOnTime(task) {
+  if (task.status !== 'completed') return false;
+  if (!task.completed_date) return true;
+  return task.completed_date <= task.due_date;
+}
+
 async function loadUserHabitsAndCompletions(userId) {
-  const [allHabits, compRows] = await Promise.all([
+  const [allHabits, compRows, allTasks] = await Promise.all([
     db.queryAll('SELECT * FROM habits WHERE user_id = $1 ORDER BY id DESC', [userId]),
     db.queryAll('SELECT habit_id, date FROM habit_completions WHERE user_id = $1 AND completed = 1', [
       userId,
     ]),
+    db.queryAll('SELECT * FROM tasks WHERE user_id = $1', [userId]),
   ]);
 
   const compMap = new Map();
@@ -35,7 +42,14 @@ async function loadUserHabitsAndCompletions(userId) {
     if (!compMap.has(r.habit_id)) mapSet(compMap, r.habit_id, r.date);
     else compMap.get(r.habit_id).add(r.date);
   }
-  return { allHabits, compMap };
+
+  const tasksByDueDate = new Map();
+  for (const t of allTasks) {
+    if (!tasksByDueDate.has(t.due_date)) tasksByDueDate.set(t.due_date, []);
+    tasksByDueDate.get(t.due_date).push(t);
+  }
+
+  return { allHabits, compMap, tasksByDueDate, allTasks };
 }
 
 function mapSet(map, key, val) {
@@ -79,10 +93,36 @@ function getDayHabitSummary(habits, compMap, dateStr, includeArchivedIfCompleted
   return { items, completedCount: num, totalCount: denom, percentage };
 }
 
+function getDayExecutionSummary(
+  habits,
+  compMap,
+  tasksByDueDate,
+  dateStr,
+  includeArchivedIfCompleted = false
+) {
+  const habitSummary = getDayHabitSummary(habits, compMap, dateStr, includeArchivedIfCompleted);
+  const dayTasks = tasksByDueDate.get(dateStr) || [];
+  const todoTotal = dayTasks.length;
+  const todoCompleted = dayTasks.filter(isTaskCompletedOnTime).length;
+
+  const totalCount = habitSummary.totalCount + todoTotal;
+  const completedCount = habitSummary.completedCount + todoCompleted;
+  const percentage = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : null;
+
+  return {
+    ...habitSummary,
+    todoCompleted,
+    todoTotal,
+    completedCount,
+    totalCount,
+    percentage,
+  };
+}
+
 router.get('/dashboard', async (req, res) => {
   try {
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
-    const [{ allHabits, compMap }, tasks, rawGoals, swapRows] = await Promise.all([
+    const [{ allHabits, compMap, tasksByDueDate }, tasks, rawGoals, swapRows] = await Promise.all([
       loadUserHabitsAndCompletions(req.userId),
       db.queryAll(
         `SELECT * FROM tasks
@@ -133,14 +173,20 @@ router.get('/dashboard', async (req, res) => {
       });
 
     const completedToday = todayHabits.filter((h) => h.completed).length;
+    const todayDueTasks = tasksByDueDate.get(refDate) || [];
+    const completedTodayTodos = todayDueTasks.filter(isTaskCompletedOnTime).length;
+    const totalTodayTodos = todayDueTasks.length;
+
+    const totalTodayAll = todayHabits.length + totalTodayTodos;
+    const completedTodayAll = completedToday + completedTodayTodos;
     const dailyCompletionPct =
-      todayHabits.length > 0 ? Math.round((completedToday / todayHabits.length) * 100) : 0;
+      totalTodayAll > 0 ? Math.round((completedTodayAll / totalTodayAll) * 100) : 0;
 
     const overallStreak = computeOverallStreak(activeHabits, compMap, refDate);
 
     const week = getWeekRange(refDate);
     const weekDays = getDateRangeArray(week.start, week.end).map((d) => {
-      const summary = getDayHabitSummary(activeHabits, compMap, d, false);
+      const summary = getDayExecutionSummary(activeHabits, compMap, tasksByDueDate, d, false);
       return {
         date: d,
         completed: summary.completedCount,
@@ -183,6 +229,8 @@ router.get('/dashboard', async (req, res) => {
       dailyCompletionPct,
       completedToday,
       totalTodayHabits: todayHabits.length,
+      completedTodayTodos,
+      totalTodayTodos,
       habits: todayHabits,
       currentStreak: overallStreak.currentStreak,
       longestStreak: overallStreak.longestStreak,
@@ -201,7 +249,7 @@ router.get('/calendar', async (req, res) => {
   try {
     const month = isValidMonthStr(req.query.month) ? req.query.month : todayUTC().slice(0, 7);
     const { start, end } = getMonthRange(month);
-    const { allHabits, compMap } = await loadUserHabitsAndCompletions(req.userId);
+    const { allHabits, compMap, tasksByDueDate } = await loadUserHabitsAndCompletions(req.userId);
 
     const days = getDateRangeArray(start, end).map((dateStr) => {
       const relevantHabits = allHabits.filter((h) => {
@@ -218,11 +266,18 @@ router.get('/calendar', async (req, res) => {
           compMap.get(h.id)?.has(dateStr)
       );
 
-      const total =
+      const habitTotal =
         relevantHabits.length + (relevantHabits.length === 0 ? customCompleted.length : 0);
-      const completed =
+      const habitCompleted =
         relevantHabits.filter((h) => compMap.get(h.id)?.has(dateStr)).length +
         (relevantHabits.length === 0 ? customCompleted.length : 0);
+
+      const dayTasks = tasksByDueDate.get(dateStr) || [];
+      const todoTotal = dayTasks.length;
+      const todoCompleted = dayTasks.filter(isTaskCompletedOnTime).length;
+
+      const total = habitTotal + todoTotal;
+      const completed = habitCompleted + todoCompleted;
 
       let indicator = 'unscheduled';
       if (total > 0) {
@@ -278,18 +333,20 @@ router.get('/calendar/day', async (req, res) => {
 
     const completedHabits = habitsForDay.filter((h) => h.completed);
     const missedHabits = habitsForDay.filter((h) => !h.completed);
-    const pct =
-      habitsForDay.length > 0
-        ? Math.round((completedHabits.length / habitsForDay.length) * 100)
-        : null;
+    const tasksOnTime = tasks.filter(isTaskCompletedOnTime);
+    const tasksMissedOnDay = tasks.filter((t) => !isTaskCompletedOnTime(t));
+
+    const totalItems = habitsForDay.length + tasks.length;
+    const completedItems = completedHabits.length + tasksOnTime.length;
+    const pct = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : null;
 
     res.json({
       date: dateStr,
       completionPercentage: pct,
       habitsCompleted: completedHabits,
       habitsMissed: missedHabits,
-      tasksCompleted: tasks.filter((t) => t.status === 'completed'),
-      tasksPending: tasks.filter((t) => t.status === 'pending'),
+      tasksCompleted: tasksOnTime,
+      tasksPending: tasksMissedOnDay,
     });
   } catch (err) {
     console.error('Calendar day error:', err);
@@ -302,7 +359,7 @@ router.get('/analytics', async (req, res) => {
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
     const week = getWeekRange(refDate);
 
-    const [{ allHabits, compMap }, weeklyTasksRow, rawGoals] = await Promise.all([
+    const [{ allHabits, compMap, tasksByDueDate, allTasks }, weeklyTasksRow, rawGoals] = await Promise.all([
       loadUserHabitsAndCompletions(req.userId),
       db.queryOne(
         `SELECT COUNT(*)::int AS cnt FROM tasks
@@ -346,7 +403,7 @@ router.get('/analytics', async (req, res) => {
     const weakestHabit = sortedByRate.length > 0 ? sortedByRate[sortedByRate.length - 1] : null;
 
     const weeklyChart = getDateRangeArray(week.start, week.end).map((d) => {
-      const s = getDayHabitSummary(activeHabits, compMap, d, false);
+      const s = getDayExecutionSummary(activeHabits, compMap, tasksByDueDate, d, false);
       return {
         date: d,
         completed: s.completedCount,
@@ -363,7 +420,7 @@ router.get('/analytics', async (req, res) => {
       let sumPct = 0;
       let countDays = 0;
       for (const d of getDateRangeArray(wStart, effectiveEnd)) {
-        const s = getDayHabitSummary(activeHabits, compMap, d, false);
+        const s = getDayExecutionSummary(activeHabits, compMap, tasksByDueDate, d, false);
         if (s.percentage !== null) {
           sumPct += s.percentage;
           countDays++;
@@ -377,13 +434,19 @@ router.get('/analytics', async (req, res) => {
 
     const heatmapStart = addDays(refDate, -83);
     const heatmap = getDateRangeArray(heatmapStart, refDate).map((d) => {
-      const s = getDayHabitSummary(allHabits, compMap, d, true);
+      const s = getDayExecutionSummary(allHabits, compMap, tasksByDueDate, d, true);
       return {
         date: d,
         percentage: s.percentage ?? 0,
         hasSchedule: s.totalCount > 0,
       };
     });
+
+    const tasksLast30 = allTasks.filter((t) => t.due_date >= thirtyDaysAgo && t.due_date <= refDate);
+    const todoOnTimeRate =
+      tasksLast30.length > 0
+        ? Math.round((tasksLast30.filter(isTaskCompletedOnTime).length / tasksLast30.length) * 100)
+        : null;
 
     const goals = await Promise.all(
       rawGoals.map(async (g) => {
@@ -407,6 +470,7 @@ router.get('/analytics', async (req, res) => {
     res.json({
       date: refDate,
       overallConsistency,
+      todoOnTimeRate,
       bestHabit,
       weakestHabit,
       currentStreak: overallStreak.currentStreak,

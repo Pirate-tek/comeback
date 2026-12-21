@@ -87,13 +87,33 @@ router.patch('/tasks/:id', async (req, res) => {
           : new Date().toISOString()
         : null;
 
+    const completedDate =
+      status === 'completed'
+        ? isValidDateStr(req.body.completed_date)
+          ? req.body.completed_date
+          : task.status === 'completed'
+          ? task.completed_date
+          : todayUTC()
+        : null;
+
     const updated = await db.queryOne(
       `UPDATE tasks
        SET title = $1, description = $2, priority = $3, due_date = $4, category = $5, status = $6,
-           completed_at = $7, updated_at = NOW()
-       WHERE id = $8 AND user_id = $9
+           completed_at = $7, completed_date = $8, updated_at = NOW()
+       WHERE id = $9 AND user_id = $10
        RETURNING *`,
-      [title, description, priority, dueDate, category, status, completedAt, task.id, req.userId]
+      [
+        title,
+        description,
+        priority,
+        dueDate,
+        category,
+        status,
+        completedAt,
+        completedDate,
+        task.id,
+        req.userId,
+      ]
     );
 
     // Sync any habit swaps referencing this ToDo

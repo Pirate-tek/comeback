@@ -102,7 +102,7 @@ export async function renderCalendar(container) {
             </div>
 
             <div>
-              <div class="kpi-label">Tasks Completed (${dayData.tasksCompleted.length})</div>
+              <div class="kpi-label">ToDos Completed On Time (${dayData.tasksCompleted.length})</div>
               ${
                 dayData.tasksCompleted.length === 0
                   ? '<div class="muted">None</div>'
@@ -113,7 +113,7 @@ export async function renderCalendar(container) {
             </div>
 
             <div>
-              <div class="kpi-label">Tasks Pending (${dayData.tasksPending.length})</div>
+              <div class="kpi-label">ToDos Missed / Late (${dayData.tasksPending.length})</div>
               ${
                 dayData.tasksPending.length === 0
                   ? '<div class="muted">None</div>'

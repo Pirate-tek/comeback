@@ -166,7 +166,10 @@ export async function renderTasks(container) {
       btn.addEventListener('click', async () => {
         const nextStatus = btn.dataset.status === 'completed' ? 'pending' : 'completed';
         try {
-          await api.updateTask(btn.dataset.toggle, { status: nextStatus });
+          await api.updateTask(btn.dataset.toggle, {
+            status: nextStatus,
+            completed_date: nextStatus === 'completed' ? today : null,
+          });
           await renderTasks(container);
         } catch (err) {
           showToast(err.message, 'error');
