@@ -301,40 +301,40 @@ export async function renderGoals(container) {
                     </div>
                   </div>
                   ${g.description ? `<p class="muted" style="margin:0 0 12px">${esc(g.description)}</p>` : ''}
-                  <div style="margin-bottom:12px">
-                    <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
-                      <span>Milestone Progress</span>
-                      <span class="mono">${g.progress}% (${g.completedMilestones}/${g.totalMilestones} milestones)</span>
-                    </div>
-                    <div class="progress-track">
-                      <div class="progress-fill ${g.progress === 100 ? '' : 'accent'}" style="width:${g.progress}%"></div>
-                    </div>
-                  </div>
+                  ${
+                    g.totalMilestones > 0
+                      ? `<div style="margin-bottom:12px">
+                          <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:5px">
+                            <span>Milestone Progress</span>
+                            <span class="mono">${g.progress}% (${g.completedMilestones}/${g.totalMilestones} milestones)</span>
+                          </div>
+                          <div class="progress-track">
+                            <div class="progress-fill ${g.progress === 100 ? '' : 'accent'}" style="width:${g.progress}%"></div>
+                          </div>
+                        </div>
 
-                  <div class="kpi-label" style="margin-bottom:6px">Milestones</div>
-                  <div class="item-list" style="margin-bottom:12px">
-                    ${
-                      g.milestones.length === 0
-                        ? '<div class="muted" style="font-size:12.5px">No milestones added yet.</div>'
-                        : g.milestones
+                        <div class="kpi-label" style="margin-bottom:6px">Milestones</div>
+                        <div class="item-list" style="margin-bottom:12px">
+                          ${g.milestones
                             .map(
                               (m) => `
-                          <div class="item-row ${m.completed ? 'completed' : ''}">
-                            <div class="item-left">
-                              <button type="button" class="check-btn ${m.completed ? 'checked' : ''}" data-toggle-ms="${g.id}:${m.id}" data-done="${m.completed}">
-                                ${m.completed ? '✓' : ''}
-                              </button>
-                              <div class="item-text">
-                                <div class="item-title">${esc(m.title)}</div>
-                                ${m.target_date ? `<div class="item-meta mono">Target: ${esc(m.target_date)}</div>` : ''}
+                            <div class="item-row ${m.completed ? 'completed' : ''}">
+                              <div class="item-left">
+                                <button type="button" class="check-btn ${m.completed ? 'checked' : ''}" data-toggle-ms="${g.id}:${m.id}" data-done="${m.completed}">
+                                  ${m.completed ? '✓' : ''}
+                                </button>
+                                <div class="item-text">
+                                  <div class="item-title">${esc(m.title)}</div>
+                                  ${m.target_date ? `<div class="item-meta mono">Target: ${esc(m.target_date)}</div>` : ''}
+                                </div>
                               </div>
-                            </div>
-                            <button type="button" class="btn btn-ghost btn-sm" data-del-ms="${g.id}:${m.id}">✕</button>
-                          </div>`
+                              <button type="button" class="btn btn-ghost btn-sm" data-del-ms="${g.id}:${m.id}">✕</button>
+                            </div>`
                             )
-                            .join('')
-                    }
-                  </div>
+                            .join('')}
+                        </div>`
+                      : ''
+                  }
 
                   <div class="kpi-label" style="margin-bottom:6px">Linked Habits (${(g.linkedHabits || []).length})</div>
                   <div style="display:flex;flex-wrap:wrap;gap:8px">
