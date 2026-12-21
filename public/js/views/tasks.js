@@ -259,7 +259,7 @@ export async function renderTasks(container) {
                                   </div>
                                 </div>
                               </div>
-                              <div style="display:flex;gap:4px;flex-shrink:0">
+                              <div class="item-actions">
                                 ${t.status === 'pending' ? `<button type="button" class="btn btn-ghost btn-sm" data-skip="${t.id}">Skip</button>` : ''}
                                 <button type="button" class="btn btn-ghost btn-sm" data-edit="${t.id}">Edit</button>
                                 <button type="button" class="btn btn-ghost btn-sm" data-delete="${t.id}">Delete</button>
