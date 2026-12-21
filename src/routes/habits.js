@@ -119,10 +119,10 @@ router.get('/habits', async (req, res) => {
     const sql = includeArchived
       ? `SELECT h.*, g.title AS goal_title FROM habits h
          LEFT JOIN goals g ON g.id = h.goal_id
-         WHERE h.user_id = $1 ORDER BY h.status ASC, h.id DESC`
+         WHERE h.user_id = $1 ORDER BY h.status ASC, h.sort_order ASC, h.id DESC`
       : `SELECT h.*, g.title AS goal_title FROM habits h
          LEFT JOIN goals g ON g.id = h.goal_id
-         WHERE h.user_id = $1 AND h.status = 'active' ORDER BY h.id DESC`;
+         WHERE h.user_id = $1 AND h.status = 'active' ORDER BY h.sort_order ASC, h.id DESC`;
 
     const [habits, { compMap, typeMap, timeMap }, swapMap] = await Promise.all([
       db.queryAll(sql, [req.userId]),
@@ -217,6 +217,31 @@ router.post('/habits', async (req, res) => {
   } catch (err) {
     console.error('Create habit error:', err);
     res.status(500).json({ error: 'Failed to create habit' });
+  }
+});
+
+router.post('/habits/reorder', async (req, res) => {
+  try {
+    const ids = Array.isArray(req.body.ids)
+      ? req.body.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0)
+      : [];
+    if (ids.length === 0) {
+      return res.status(400).json({ error: 'ids array is required' });
+    }
+
+    const orders = ids.map((_, idx) => idx);
+    await db.query(
+      `UPDATE habits AS h
+       SET sort_order = v.ord, updated_at = NOW()
+       FROM UNNEST($1::int[], $2::int[]) AS v(id, ord)
+       WHERE h.id = v.id AND h.user_id = $3`,
+      [ids, orders, req.userId]
+    );
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Reorder habits error:', err);
+    res.status(500).json({ error: 'Failed to reorder habits' });
   }
 });
 

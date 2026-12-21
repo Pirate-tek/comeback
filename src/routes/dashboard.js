@@ -31,7 +31,9 @@ function isTaskCompletedOnTime(task) {
 
 async function loadUserHabitsAndCompletions(userId) {
   const [allHabits, compRows, allTasks] = await Promise.all([
-    db.queryAll('SELECT * FROM habits WHERE user_id = $1 ORDER BY id DESC', [userId]),
+    db.queryAll('SELECT * FROM habits WHERE user_id = $1 ORDER BY sort_order ASC, id DESC', [
+      userId,
+    ]),
     db.queryAll(
       'SELECT habit_id, date, completion_type, logged_time FROM habit_completions WHERE user_id = $1 AND completed = 1',
       [userId]

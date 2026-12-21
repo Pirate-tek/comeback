@@ -390,6 +390,10 @@ textarea { min-height: 76px; resize: vertical; }
   border-color: #f59e0b;
   color: #0b0e14;
 }
+.item-row[draggable="true"] { cursor: grab; }
+.item-row[draggable="true"]:active { cursor: grabbing; }
+.item-row.dragging { opacity: 0.4; }
+.item-row.drag-over { box-shadow: 0 -2px 0 var(--accent); }
 
 .item-left {
   display: flex;

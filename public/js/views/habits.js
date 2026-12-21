@@ -386,13 +386,14 @@ export async function renderHabits(container) {
         </div>
       </div>
 
-      <div class="item-list">
+      <div class="item-list" id="habits-list">
         ${visibleHabits.length === 0
         ? '<div class="empty-state">No habits scheduled for this day. Create one or pick another date.</div>'
         : visibleHabits
           .map(
             (h) => `
-              <div class="item-row ${h.completedToday ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}">
+              <div class="item-row ${h.completedToday ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}"
+                   ${h.status !== 'archived' ? `draggable="true" data-habit-id="${h.id}"` : ''}>
                 <div class="item-left">
                   <button type="button"
                     class="check-btn ${h.completedToday ? 'checked' : ''}"
@@ -571,6 +572,111 @@ export async function renderHabits(container) {
         );
       });
     });
+
+    // Invisible drag-and-drop reordering (desktop + touch)
+    const listEl = container.querySelector('#habits-list');
+    if (listEl) {
+      let draggedEl = null;
+
+      const persistOrder = async () => {
+        const ids = [...listEl.querySelectorAll('[data-habit-id]')].map((el) =>
+          Number(el.dataset.habitId)
+        );
+        if (ids.length > 1) {
+          try {
+            await api.reorderHabits(ids);
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        }
+      };
+
+      listEl.querySelectorAll('[data-habit-id]').forEach((row) => {
+        row.addEventListener('dragstart', (e) => {
+          if (e.target.closest('button, input')) {
+            e.preventDefault();
+            return;
+          }
+          draggedEl = row;
+          row.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+
+        row.addEventListener('dragover', (e) => {
+          if (!draggedEl || draggedEl === row) return;
+          e.preventDefault();
+          const rect = row.getBoundingClientRect();
+          const after = e.clientY > rect.top + rect.height / 2;
+          listEl.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+          if (after) {
+            row.after(draggedEl);
+          } else {
+            row.classList.add('drag-over');
+            row.before(draggedEl);
+          }
+        });
+
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+        });
+
+        row.addEventListener('dragend', () => {
+          if (draggedEl) draggedEl.classList.remove('dragging');
+          listEl.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+          draggedEl = null;
+          persistOrder();
+        });
+
+        // Touch drag fallback (hold 250ms and drag up/down)
+        let touchTimer = null;
+        let touchDragging = false;
+        row.addEventListener(
+          'touchstart',
+          (e) => {
+            if (e.target.closest('button, input')) return;
+            touchTimer = setTimeout(() => {
+              touchDragging = true;
+              draggedEl = row;
+              row.classList.add('dragging');
+            }, 250);
+          },
+          { passive: true }
+        );
+
+        row.addEventListener(
+          'touchmove',
+          (e) => {
+            if (!touchDragging || !draggedEl) {
+              clearTimeout(touchTimer);
+              return;
+            }
+            e.preventDefault();
+            const touchY = e.touches[0].clientY;
+            const target = document
+              .elementFromPoint(e.touches[0].clientX, touchY)
+              ?.closest('[data-habit-id]');
+            if (target && target !== draggedEl && target.parentElement === listEl) {
+              const rect = target.getBoundingClientRect();
+              if (touchY > rect.top + rect.height / 2) target.after(draggedEl);
+              else target.before(draggedEl);
+            }
+          },
+          { passive: false }
+        );
+
+        const endTouch = () => {
+          clearTimeout(touchTimer);
+          if (touchDragging) {
+            touchDragging = false;
+            if (draggedEl) draggedEl.classList.remove('dragging');
+            draggedEl = null;
+            persistOrder();
+          }
+        };
+        row.addEventListener('touchend', endTouch);
+        row.addEventListener('touchcancel', endTouch);
+      });
+    }
   };
 
   if (cachedH && cachedG) {

@@ -119,6 +119,7 @@ export const api = {
     }),
   swapHabit: (id, date, task_id) =>
     request(`/habits/${id}/swap`, { method: 'POST', body: { date, task_id } }),
+  reorderHabits: (ids) => request('/habits/reorder', { method: 'POST', body: { ids } }),
   habitHistory: (id, date) =>
     request(`/habits/${id}/history?date=${encodeURIComponent(date)}`),
 
