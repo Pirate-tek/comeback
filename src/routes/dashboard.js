@@ -451,6 +451,33 @@ router.get('/analytics', async (req, res) => {
         ? Math.round((tasksLast30.filter(isTaskCompletedOnTime).length / tasksLast30.length) * 100)
         : null;
 
+    // 30-day daily execution trend + 7-day rolling average + consistency breakdown
+    const rawTrend30 = getDateRangeArray(thirtyDaysAgo, refDate).map((d) => {
+      const s = getDayExecutionSummary(allHabits, compMap, tasksByDueDate, d, true);
+      return {
+        date: d,
+        percentage: s.percentage ?? 0,
+        hasSchedule: s.totalCount > 0,
+      };
+    });
+
+    const dailyTrend30 = rawTrend30.map((item, idx) => {
+      const windowSlice = rawTrend30.slice(Math.max(0, idx - 6), idx + 1).filter((x) => x.hasSchedule);
+      const rollingAvg =
+        windowSlice.length > 0
+          ? Math.round(windowSlice.reduce((sum, x) => sum + x.percentage, 0) / windowSlice.length)
+          : 0;
+      return { ...item, rollingAvg };
+    });
+
+    const scheduled30 = rawTrend30.filter((d) => d.hasSchedule);
+    const consistencyBreakdown = {
+      totalDays: scheduled30.length,
+      perfectDays: scheduled30.filter((d) => d.percentage === 100).length,
+      partialDays: scheduled30.filter((d) => d.percentage > 0 && d.percentage < 100).length,
+      missedDays: scheduled30.filter((d) => d.percentage === 0).length,
+    };
+
     const goals = await Promise.all(
       rawGoals.map(async (g) => {
         const ms = await db.queryAll('SELECT completed FROM goal_milestones WHERE goal_id = $1', [
@@ -481,6 +508,8 @@ router.get('/analytics', async (req, res) => {
       tasksCompletedThisWeek: weeklyTasksRow ? weeklyTasksRow.cnt : 0,
       weeklyChart,
       monthlyWeeksChart,
+      dailyTrend30,
+      consistencyBreakdown,
       habitPerformance,
       heatmap,
       goals,

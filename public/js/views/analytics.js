@@ -9,6 +9,59 @@ function heatClass(cell) {
   return 'heat-4';
 }
 
+function renderTrendSvg(trend) {
+  if (!trend || trend.length === 0) {
+    return '<div class="empty-state">Not enough data yet.</div>';
+  }
+  const w = 600;
+  const h = 155;
+  const padL = 28;
+  const padR = 10;
+  const padT = 12;
+  const padB = 22;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const stepX = trend.length > 1 ? plotW / (trend.length - 1) : plotW;
+
+  const toX = (i) => +(padL + i * stepX).toFixed(1);
+  const toY = (pct) => +(padT + plotH - (Math.max(0, Math.min(100, pct)) / 100) * plotH).toFixed(1);
+
+  const dailyPts = trend.map((d, i) => `${toX(i)},${toY(d.percentage)}`).join(' ');
+  const avgPts = trend.map((d, i) => `${toX(i)},${toY(d.rollingAvg)}`).join(' ');
+  const areaPts = `${toX(0)},${toY(0)} ${dailyPts} ${toX(trend.length - 1)},${toY(0)}`;
+  const y80 = toY(80);
+  const y50 = toY(50);
+
+  return `
+    <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;display:block;overflow:visible">
+      <line x1="${padL}" y1="${toY(100)}" x2="${w - padR}" y2="${toY(100)}" stroke="#252f42" stroke-width="1" />
+      <line x1="${padL}" y1="${y80}" x2="${w - padR}" y2="${y80}" stroke="#22c55e" stroke-opacity="0.35" stroke-dasharray="4 4" stroke-width="1" />
+      <line x1="${padL}" y1="${y50}" x2="${w - padR}" y2="${y50}" stroke="#252f42" stroke-width="1" />
+      <line x1="${padL}" y1="${toY(0)}" x2="${w - padR}" y2="${toY(0)}" stroke="#252f42" stroke-width="1" />
+
+      <text x="0" y="${toY(100) + 3}" fill="#8b949e" font-size="9">100</text>
+      <text x="4" y="${y80 + 3}" fill="#22c55e" font-size="9">80%</text>
+      <text x="4" y="${y50 + 3}" fill="#8b949e" font-size="9">50</text>
+      <text x="10" y="${toY(0) + 3}" fill="#8b949e" font-size="9">0</text>
+
+      <polygon points="${areaPts}" fill="rgba(59,130,246,0.12)" />
+      <polyline fill="none" stroke="#3b82f6" stroke-width="1.8" points="${dailyPts}" />
+      <polyline fill="none" stroke="#22c55e" stroke-width="2.4" points="${avgPts}" />
+
+      ${trend
+        .map(
+          (d, i) => `
+        <circle cx="${toX(i)}" cy="${toY(d.percentage)}" r="3" fill="${d.hasSchedule ? '#3b82f6' : '#334155'}">
+          <title>${d.date}: ${d.hasSchedule ? `${d.percentage}%` : 'No schedule'} (7d avg: ${d.rollingAvg}%)</title>
+        </circle>`
+        )
+        .join('')}
+
+      <text x="${padL}" y="${h - 4}" fill="#8b949e" font-size="9">${trend[0].date.slice(5)}</text>
+      <text x="${w - padR}" y="${h - 4}" text-anchor="end" fill="#8b949e" font-size="9">${trend[trend.length - 1].date.slice(5)}</text>
+    </svg>`;
+}
+
 export async function renderAnalytics(container) {
   const today = localTodayStr();
   container.innerHTML = '<div class="loading-state">Calculating analytics…</div>';
@@ -45,6 +98,56 @@ export async function renderAnalytics(container) {
           <div class="kpi-value num">${data.tasksCompletedThisWeek}</div>
           <div class="kpi-sub">Streak: ${data.currentStreak}d (Best ${data.longestStreak}d)</div>
         </div>
+      </div>
+
+      <div class="grid-2">
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">30-Day Consistency Trend</h2>
+            <div style="display:flex;gap:10px;font-size:11px;color:var(--muted)">
+              <span><span style="color:#3b82f6">●</span> Daily</span>
+              <span><span style="color:#22c55e">●</span> 7d Avg</span>
+            </div>
+          </div>
+          ${renderTrendSvg(data.dailyTrend30)}
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">30-Day Execution Breakdown</h2>
+            <span class="badge mono">${data.consistencyBreakdown?.totalDays || 0} scheduled days</span>
+          </div>
+          ${(() => {
+            const b = data.consistencyBreakdown || { totalDays: 0, perfectDays: 0, partialDays: 0, missedDays: 0 };
+            if (b.totalDays === 0) return '<div class="empty-state">No scheduled days in the last 30 days.</div>';
+            const pPerf = Math.round((b.perfectDays / b.totalDays) * 100);
+            const pPart = Math.round((b.partialDays / b.totalDays) * 100);
+            const pMiss = Math.max(0, 100 - pPerf - pPart);
+            return `
+              <div style="display:flex;height:16px;border-radius:999px;overflow:hidden;background:var(--bg);margin:14px 0 18px">
+                <div style="width:${pPerf}%;background:var(--green)" title="Perfect: ${b.perfectDays}d"></div>
+                <div style="width:${pPart}%;background:var(--amber)" title="Partial: ${b.partialDays}d"></div>
+                <div style="width:${pMiss}%;background:var(--red)" title="Missed: ${b.missedDays}d"></div>
+              </div>
+              <div class="kpi-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:0">
+                <div class="kpi-card" style="padding:10px 12px">
+                  <div class="kpi-label" style="color:var(--green)">Perfect (100%)</div>
+                  <div class="kpi-value num" style="font-size:20px">${b.perfectDays}d</div>
+                  <div class="kpi-sub">${pPerf}%</div>
+                </div>
+                <div class="kpi-card" style="padding:10px 12px">
+                  <div class="kpi-label" style="color:var(--amber)">Partial (1–99%)</div>
+                  <div class="kpi-value num" style="font-size:20px">${b.partialDays}d</div>
+                  <div class="kpi-sub">${pPart}%</div>
+                </div>
+                <div class="kpi-card" style="padding:10px 12px">
+                  <div class="kpi-label" style="color:var(--red)">Missed (0%)</div>
+                  <div class="kpi-value num" style="font-size:20px">${b.missedDays}d</div>
+                  <div class="kpi-sub">${pMiss}%</div>
+                </div>
+              </div>`;
+          })()}
+        </section>
       </div>
 
       <div class="grid-2">
