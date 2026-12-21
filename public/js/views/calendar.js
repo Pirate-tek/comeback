@@ -15,8 +15,15 @@ function monthLabel(monthStr) {
   return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 }
 
-export async function renderCalendar(container) {
-  container.innerHTML = '<div class="loading-state">Loading calendar…</div>';
+export async function renderCalendar(container, { onlyDay = false } = {}) {
+  const today = localTodayStr();
+  const hasExisting = Boolean(container.querySelector('.calendar-grid'));
+  if (!hasExisting) {
+    container.innerHTML = '<div class="loading-state">Loading calendar…</div>';
+  } else if (onlyDay) {
+    const dayPanel = container.querySelector('#cal-day-panel');
+    if (dayPanel) dayPanel.style.opacity = '0.6';
+  }
 
   try {
     const [calData, dayData] = await Promise.all([
@@ -59,20 +66,21 @@ export async function renderCalendar(container) {
             ${calData.days
               .map((d) => {
                 const dayNum = Number(d.date.slice(8));
+                const dotClass = d.date > today ? 'future' : d.indicator;
                 return `
                   <button type="button"
                     class="cal-cell ${d.date === selectedDay ? 'selected' : ''}"
                     data-day="${d.date}"
                     title="${d.date}: ${d.completed}/${d.total}">
                     <span class="cal-day-num mono">${dayNum}</span>
-                    <span class="cal-dot ${d.indicator}"></span>
+                    <span class="cal-dot ${dotClass}"></span>
                   </button>`;
               })
               .join('')}
           </div>
         </section>
 
-        <section class="card">
+        <section class="card" id="cal-day-panel">
           <div class="card-header">
             <h2 class="card-title">${esc(formatDisplayDate(dayData.date))}</h2>
             <span class="badge mono">${dayData.completionPercentage !== null ? `${dayData.completionPercentage}%` : 'No schedule'}</span>
@@ -138,7 +146,7 @@ export async function renderCalendar(container) {
     container.querySelectorAll('[data-day]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectedDay = btn.dataset.day;
-        renderCalendar(container);
+        renderCalendar(container, { onlyDay: true });
       });
     });
   } catch (err) {

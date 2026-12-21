@@ -513,6 +513,7 @@ textarea { min-height: 76px; resize: vertical; }
 .cal-dot.all { background: var(--green); }
 .cal-dot.partial { background: var(--amber); }
 .cal-dot.none { background: var(--red); }
+.cal-dot.future { background: var(--border); opacity: 0.45; }
 
 /* Heatmap */
 .heatmap-grid {
