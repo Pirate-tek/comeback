@@ -103,6 +103,25 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
         <label for="h-monthly">Times per month (1–31)</label>
         <input id="h-monthly" type="number" min="1" max="31" value="${habit?.monthly_target || 10}" />
       </div>
+      <div class="card" style="padding:12px;background:var(--bg)">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">Atomic System Evaluation (Optional)</div>
+        <div class="form-stack" style="gap:10px">
+          <div class="form-group">
+            <label for="h-atomic">2-Minute Atomic Version</label>
+            <input id="h-atomic" type="text" value="${esc(habit?.atomic_version || '')}" placeholder="e.g. Open book and read 1 page" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="h-cue">Anchor Cue</label>
+              <input id="h-cue" type="text" value="${esc(habit?.anchor_cue || '')}" placeholder="e.g. after morning coffee" />
+            </div>
+            <div class="form-group">
+              <label for="h-halflife">Momentum Half-Life (days)</label>
+              <input id="h-halflife" type="number" min="1" max="14" value="${habit?.half_life_days || 3}" />
+            </div>
+          </div>
+        </div>
+      </div>
       <div id="h-error" class="form-error hidden"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px">
         <button type="button" class="btn" id="h-cancel">Cancel</button>
@@ -148,6 +167,9 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
           interval_days: Number(body.querySelector('#h-interval').value) || 2,
           weekly_target: Number(body.querySelector('#h-target').value) || 4,
           monthly_target: Number(body.querySelector('#h-monthly').value) || 10,
+          atomic_version: body.querySelector('#h-atomic').value.trim(),
+          anchor_cue: body.querySelector('#h-cue').value.trim(),
+          half_life_days: Number(body.querySelector('#h-halflife').value) || 3,
         };
 
         try {
@@ -366,17 +388,20 @@ export async function renderHabits(container) {
                     <div class="item-title">
                       ${esc(h.name)}
                       ${h.status === 'archived' ? '<span class="badge">Archived</span>' : ''}
+                      ${h.completionTypeToday === 'atomic' ? '<span class="badge badge-low">⚡ Atomic</span>' : ''}
                       ${h.goal_title ? `<span class="badge badge-low">◎ ${esc(h.goal_title)}</span>` : ''}
                       ${h.swappedTask ? `<span class="badge badge-medium">⇄ Swapped: ${esc(h.swappedTask.title)}</span>` : ''}
                     </div>
                     <div class="item-meta">
                       <span>${esc(formatFreq(h))}</span>
+                      ${h.anchor_cue ? `<span>Cue: ${esc(h.anchor_cue)}</span>` : ''}
                       <span>Streak: <strong class="num">${h.currentStreak}</strong> (Best: ${h.longestStreak})</span>
                       <span>Month: ${h.monthlyRate ?? 0}%</span>
                     </div>
                   </div>
                 </div>
                 <div style="display:flex;gap:4px;flex-shrink:0;flex-wrap:wrap">
+                  ${h.status !== 'archived' && h.hasAtomicConfig ? `<button type="button" class="btn btn-ghost btn-sm" data-atomic="${h.id}" title="${esc(h.atomic_version || 'Log 2-minute atomic version')}">⚡ Atomic</button>` : ''}
                   ${h.status !== 'archived' ? `<button type="button" class="btn btn-ghost btn-sm" data-swap="${h.id}">Swap</button>` : ''}
                   <button type="button" class="btn btn-ghost btn-sm" data-history="${h.id}">History</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-edit="${h.id}">Edit</button>
@@ -467,6 +492,17 @@ export async function renderHabits(container) {
       btn.addEventListener('click', async () => {
         try {
           await api.toggleHabit(btn.dataset.toggle, selectedDate);
+          await renderHabits(container);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-atomic]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api.toggleHabit(btn.dataset.atomic, selectedDate, undefined, 'atomic');
           await renderHabits(container);
         } catch (err) {
           showToast(err.message, 'error');

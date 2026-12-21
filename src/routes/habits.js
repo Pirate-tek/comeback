@@ -33,17 +33,21 @@ async function resolveGoalId(rawGoalId, userId) {
   return goal ? goal.id : null;
 }
 
-async function getCompletionsMap(userId) {
+async function getCompletionData(userId) {
   const rows = await db.queryAll(
-    'SELECT habit_id, date FROM habit_completions WHERE user_id = $1 AND completed = 1',
+    'SELECT habit_id, date, completion_type FROM habit_completions WHERE user_id = $1 AND completed = 1',
     [userId]
   );
-  const map = new Map();
+  const compMap = new Map();
+  const typeMap = new Map();
   for (const r of rows) {
-    if (!map.has(r.habit_id)) map.set(r.habit_id, new Set());
-    map.get(r.habit_id).add(r.date);
+    if (!compMap.has(r.habit_id)) compMap.set(r.habit_id, new Set());
+    compMap.get(r.habit_id).add(r.date);
+
+    if (!typeMap.has(r.habit_id)) typeMap.set(r.habit_id, new Map());
+    typeMap.get(r.habit_id).set(r.date, r.completion_type === 'atomic' ? 'atomic' : 'full');
   }
-  return map;
+  return { compMap, typeMap };
 }
 
 async function getSwapsForDate(userId, dateStr) {
@@ -61,7 +65,7 @@ async function getSwapsForDate(userId, dateStr) {
   return map;
 }
 
-function enrichHabit(habit, completedSet, refDate, swapInfo = null) {
+function enrichHabit(habit, completedSet, refDate, swapInfo = null, typeMapForHabit = null) {
   const set = completedSet || new Set();
   const streaks = computeHabitStreaks(habit, set, refDate);
   const week = getWeekRange(refDate);
@@ -75,6 +79,8 @@ function enrichHabit(habit, completedSet, refDate, swapInfo = null) {
     frequency_days: parseFrequencyDays(habit),
     scheduledToday: isHabitScheduledOnDate(habit, refDate),
     completedToday: set.has(refDate),
+    completionTypeToday: typeMapForHabit ? typeMapForHabit.get(refDate) || null : null,
+    hasAtomicConfig: Boolean(habit.atomic_version || habit.anchor_cue),
     currentStreak: streaks.currentStreak,
     longestStreak: streaks.longestStreak,
     weeklyRate: weekly.rate,
@@ -98,13 +104,15 @@ router.get('/habits', async (req, res) => {
          LEFT JOIN goals g ON g.id = h.goal_id
          WHERE h.user_id = $1 AND h.status = 'active' ORDER BY h.id DESC`;
 
-    const [habits, compMap, swapMap] = await Promise.all([
+    const [habits, { compMap, typeMap }, swapMap] = await Promise.all([
       db.queryAll(sql, [req.userId]),
-      getCompletionsMap(req.userId),
+      getCompletionData(req.userId),
       getSwapsForDate(req.userId, refDate),
     ]);
 
-    const enriched = habits.map((h) => enrichHabit(h, compMap.get(h.id), refDate, swapMap.get(h.id) || null));
+    const enriched = habits.map((h) =>
+      enrichHabit(h, compMap.get(h.id), refDate, swapMap.get(h.id) || null, typeMap.get(h.id))
+    );
     res.json({ date: refDate, habits: enriched });
   } catch (err) {
     console.error('Get habits error:', err);
@@ -122,6 +130,9 @@ router.post('/habits', async (req, res) => {
       : 'daily';
     const startDate = isValidDateStr(req.body.start_date) ? req.body.start_date : todayUTC();
     const goalId = await resolveGoalId(req.body.goal_id, req.userId);
+    const atomicVersion = String(req.body.atomic_version || '').trim();
+    const anchorCue = String(req.body.anchor_cue || '').trim();
+    const halfLifeDays = Math.min(14, Math.max(1, parseInt(req.body.half_life_days, 10) || 3));
 
     if (!name) {
       return res.status(400).json({ error: 'Habit name is required' });
@@ -150,8 +161,8 @@ router.post('/habits', async (req, res) => {
     }
 
     const created = await db.queryOne(
-      `INSERT INTO habits (user_id, name, description, category, frequency_type, frequency_days, weekly_target, interval_days, monthly_target, goal_id, start_date, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'active')
+      `INSERT INTO habits (user_id, name, description, category, frequency_type, frequency_days, weekly_target, interval_days, monthly_target, goal_id, atomic_version, anchor_cue, half_life_days, start_date, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'active')
        RETURNING *`,
       [
         req.userId,
@@ -164,6 +175,9 @@ router.post('/habits', async (req, res) => {
         intervalDays,
         monthlyTarget,
         goalId,
+        atomicVersion,
+        anchorCue,
+        halfLifeDays,
         startDate,
       ]
     );
@@ -245,12 +259,26 @@ router.patch('/habits/:id', async (req, res) => {
       weeklyTarget = 7;
     }
 
+    const atomicVersion =
+      req.body.atomic_version !== undefined
+        ? String(req.body.atomic_version || '').trim()
+        : habit.atomic_version || '';
+    const anchorCue =
+      req.body.anchor_cue !== undefined
+        ? String(req.body.anchor_cue || '').trim()
+        : habit.anchor_cue || '';
+    const halfLifeDays =
+      req.body.half_life_days !== undefined
+        ? Math.min(14, Math.max(1, parseInt(req.body.half_life_days, 10) || 3))
+        : habit.half_life_days || 3;
+
     const updated = await db.queryOne(
       `UPDATE habits
        SET name = $1, description = $2, category = $3, frequency_type = $4, frequency_days = $5,
            weekly_target = $6, interval_days = $7, monthly_target = $8, goal_id = $9,
-           start_date = $10, status = $11, updated_at = NOW()
-       WHERE id = $12 AND user_id = $13
+           atomic_version = $10, anchor_cue = $11, half_life_days = $12,
+           start_date = $13, status = $14, updated_at = NOW()
+       WHERE id = $15 AND user_id = $16
        RETURNING *`,
       [
         name,
@@ -262,6 +290,9 @@ router.patch('/habits/:id', async (req, res) => {
         intervalDays,
         monthlyTarget,
         goalId,
+        atomicVersion,
+        anchorCue,
+        halfLifeDays,
         startDate,
         status,
         habit.id,
@@ -269,9 +300,11 @@ router.patch('/habits/:id', async (req, res) => {
       ]
     );
 
-    const compMap = await getCompletionsMap(req.userId);
+    const { compMap, typeMap } = await getCompletionData(req.userId);
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
-    res.json({ habit: enrichHabit(updated, compMap.get(habit.id), refDate) });
+    res.json({
+      habit: enrichHabit(updated, compMap.get(habit.id), refDate, null, typeMap.get(habit.id)),
+    });
   } catch (err) {
     console.error('Update habit error:', err);
     res.status(500).json({ error: 'Failed to update habit' });
@@ -310,32 +343,44 @@ router.post('/habits/:id/toggle', async (req, res) => {
       [habit.id, dateStr]
     );
 
-    const nextCompleted =
-      typeof req.body.completed === 'boolean'
-        ? req.body.completed
-          ? 1
-          : 0
-        : existing && existing.completed === 1
-        ? 0
-        : 1;
+    const reqType = req.body.completion_type === 'atomic' ? 'atomic' : 'full';
+    const hasExplicitType = req.body.completion_type === 'atomic' || req.body.completion_type === 'full';
+
+    let nextCompleted;
+    let nextType = reqType;
+
+    if (typeof req.body.completed === 'boolean') {
+      nextCompleted = req.body.completed ? 1 : 0;
+    } else if (existing && existing.completed === 1) {
+      if (hasExplicitType && existing.completion_type !== reqType) {
+        // Switching between full and atomic without uncompleting
+        nextCompleted = 1;
+        nextType = reqType;
+      } else {
+        nextCompleted = 0;
+      }
+    } else {
+      nextCompleted = 1;
+    }
 
     if (existing) {
       await db.query(
-        'UPDATE habit_completions SET completed = $1, completed_at = NOW() WHERE id = $2',
-        [nextCompleted, existing.id]
+        'UPDATE habit_completions SET completed = $1, completion_type = $2, completed_at = NOW() WHERE id = $3',
+        [nextCompleted, nextType, existing.id]
       );
     } else {
       await db.query(
-        'INSERT INTO habit_completions (habit_id, user_id, date, completed) VALUES ($1, $2, $3, $4)',
-        [habit.id, req.userId, dateStr, nextCompleted]
+        'INSERT INTO habit_completions (habit_id, user_id, date, completed, completion_type) VALUES ($1, $2, $3, $4, $5)',
+        [habit.id, req.userId, dateStr, nextCompleted, nextType]
       );
     }
 
-    const compMap = await getCompletionsMap(req.userId);
+    const { compMap, typeMap } = await getCompletionData(req.userId);
     res.json({
       date: dateStr,
       completed: nextCompleted === 1,
-      habit: enrichHabit(habit, compMap.get(habit.id), dateStr),
+      completion_type: nextCompleted === 1 ? nextType : null,
+      habit: enrichHabit(habit, compMap.get(habit.id), dateStr, null, typeMap.get(habit.id)),
     });
   } catch (err) {
     console.error('Toggle habit error:', err);
@@ -407,18 +452,18 @@ router.get('/habits/:id/history', async (req, res) => {
 
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
     const fromDate = addDays(refDate, -59);
-    const [rows, compMap] = await Promise.all([
+    const [rows, { compMap, typeMap }] = await Promise.all([
       db.queryAll(
-        'SELECT date, completed FROM habit_completions WHERE habit_id = $1 AND completed = 1 AND date >= $2 ORDER BY date DESC',
+        'SELECT date, completed, completion_type FROM habit_completions WHERE habit_id = $1 AND completed = 1 AND date >= $2 ORDER BY date DESC',
         [habit.id, fromDate]
       ),
-      getCompletionsMap(req.userId),
+      getCompletionData(req.userId),
     ]);
 
     const streaks = computeHabitStreaks(habit, compMap.get(habit.id) || new Set(), refDate);
 
     res.json({
-      habit: enrichHabit(habit, compMap.get(habit.id), refDate),
+      habit: enrichHabit(habit, compMap.get(habit.id), refDate, null, typeMap.get(habit.id)),
       streaks,
       completedDates: rows.map((r) => r.date),
     });

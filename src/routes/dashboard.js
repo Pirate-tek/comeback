@@ -18,6 +18,7 @@ const {
   computeHabitRate,
   computeOverallStreak,
 } = require('../services/habitStats');
+const { evaluateHabitSystem } = require('../services/habitEvaluation');
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -31,16 +32,21 @@ function isTaskCompletedOnTime(task) {
 async function loadUserHabitsAndCompletions(userId) {
   const [allHabits, compRows, allTasks] = await Promise.all([
     db.queryAll('SELECT * FROM habits WHERE user_id = $1 ORDER BY id DESC', [userId]),
-    db.queryAll('SELECT habit_id, date FROM habit_completions WHERE user_id = $1 AND completed = 1', [
-      userId,
-    ]),
+    db.queryAll(
+      'SELECT habit_id, date, completion_type FROM habit_completions WHERE user_id = $1 AND completed = 1',
+      [userId]
+    ),
     db.queryAll('SELECT * FROM tasks WHERE user_id = $1', [userId]),
   ]);
 
   const compMap = new Map();
+  const typeMap = new Map();
   for (const r of compRows) {
     if (!compMap.has(r.habit_id)) mapSet(compMap, r.habit_id, r.date);
     else compMap.get(r.habit_id).add(r.date);
+
+    if (!typeMap.has(r.habit_id)) typeMap.set(r.habit_id, new Map());
+    typeMap.get(r.habit_id).set(r.date, r.completion_type === 'atomic' ? 'atomic' : 'full');
   }
 
   const tasksByDueDate = new Map();
@@ -50,7 +56,7 @@ async function loadUserHabitsAndCompletions(userId) {
     tasksByDueDate.get(t.due_date).push(t);
   }
 
-  return { allHabits, compMap, tasksByDueDate, allTasks };
+  return { allHabits, compMap, typeMap, tasksByDueDate, allTasks };
 }
 
 function mapSet(map, key, val) {
@@ -123,7 +129,7 @@ function getDayExecutionSummary(
 router.get('/dashboard', async (req, res) => {
   try {
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
-    const [{ allHabits, compMap, tasksByDueDate }, tasks, rawGoals, swapRows] = await Promise.all([
+    const [{ allHabits, compMap, typeMap, tasksByDueDate }, tasks, rawGoals, swapRows] = await Promise.all([
       loadUserHabitsAndCompletions(req.userId),
       db.queryAll(
         `SELECT * FROM tasks
@@ -168,6 +174,8 @@ router.get('/dashboard', async (req, res) => {
           frequency_days: parseFrequencyDays(h),
           weekly_target: h.weekly_target,
           completed: set.has(refDate),
+          completionTypeToday: typeMap.get(h.id)?.get(refDate) || null,
+          hasAtomicConfig: Boolean(h.atomic_version || h.anchor_cue),
           currentStreak: streaks.currentStreak,
           swappedTask: swapMap.get(h.id) || null,
         };
@@ -360,7 +368,7 @@ router.get('/analytics', async (req, res) => {
     const refDate = isValidDateStr(req.query.date) ? req.query.date : todayUTC();
     const week = getWeekRange(refDate);
 
-    const [{ allHabits, compMap, tasksByDueDate, allTasks }, weeklyTasksRow, rawGoals] = await Promise.all([
+    const [{ allHabits, compMap, typeMap, tasksByDueDate, allTasks }, weeklyTasksRow, rawGoals] = await Promise.all([
       loadUserHabitsAndCompletions(req.userId),
       db.queryOne(
         `SELECT COUNT(*)::int AS cnt FROM tasks
@@ -497,6 +505,10 @@ router.get('/analytics', async (req, res) => {
       })
     );
 
+    const habitEvaluations = activeHabits
+      .filter((h) => h.atomic_version || h.anchor_cue)
+      .map((h) => evaluateHabitSystem(h, typeMap.get(h.id) || new Map(), refDate));
+
     res.json({
       date: refDate,
       overallConsistency,
@@ -511,6 +523,7 @@ router.get('/analytics', async (req, res) => {
       dailyTrend30,
       consistencyBreakdown,
       habitPerformance,
+      habitEvaluations,
       heatmap,
       goals,
     });

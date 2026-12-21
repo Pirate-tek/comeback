@@ -73,6 +73,7 @@ export async function renderDashboard(container, { navigate }) {
                       <div class="item-text">
                         <div class="item-title">
                           ${esc(h.name)}
+                          ${h.completionTypeToday === 'atomic' ? '<span class="badge badge-low">⚡ Atomic</span>' : ''}
                           ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
                         </div>
                         <div class="item-meta">
@@ -80,6 +81,7 @@ export async function renderDashboard(container, { navigate }) {
                         </div>
                       </div>
                     </div>
+                    ${h.hasAtomicConfig ? `<button type="button" class="btn btn-ghost btn-sm" data-toggle-atomic="${h.id}" title="Log 2-minute atomic version">⚡</button>` : ''}
                   </div>`
                     )
                     .join('')
@@ -183,6 +185,17 @@ export async function renderDashboard(container, { navigate }) {
       btn.addEventListener('click', async () => {
         try {
           await api.toggleHabit(btn.dataset.toggleHabit, today);
+          await renderDashboard(container, { navigate });
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-toggle-atomic]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api.toggleHabit(btn.dataset.toggleAtomic, today, undefined, 'atomic');
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');

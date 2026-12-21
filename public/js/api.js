@@ -51,8 +51,8 @@ export const api = {
   updateHabit: (id, body, date) =>
     request(`/habits/${id}?date=${encodeURIComponent(date)}`, { method: 'PATCH', body }),
   deleteHabit: (id) => request(`/habits/${id}`, { method: 'DELETE' }),
-  toggleHabit: (id, date, completed) =>
-    request(`/habits/${id}/toggle`, { method: 'POST', body: { date, completed } }),
+  toggleHabit: (id, date, completed, completion_type) =>
+    request(`/habits/${id}/toggle`, { method: 'POST', body: { date, completed, completion_type } }),
   swapHabit: (id, date, task_id) =>
     request(`/habits/${id}/swap`, { method: 'POST', body: { date, task_id } }),
   habitHistory: (id, date) =>

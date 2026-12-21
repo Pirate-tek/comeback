@@ -39,6 +39,9 @@ async function ensureSchema() {
         interval_days INTEGER NOT NULL DEFAULT 2,
         monthly_target INTEGER NOT NULL DEFAULT 10,
         goal_id INTEGER,
+        atomic_version TEXT NOT NULL DEFAULT '',
+        anchor_cue TEXT NOT NULL DEFAULT '',
+        half_life_days INTEGER NOT NULL DEFAULT 3,
         start_date TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -51,6 +54,7 @@ async function ensureSchema() {
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         date TEXT NOT NULL,
         completed INTEGER NOT NULL DEFAULT 1 CHECK (completed IN (0, 1)),
+        completion_type TEXT NOT NULL DEFAULT 'full' CHECK (completion_type IN ('full', 'atomic')),
         completed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         UNIQUE (habit_id, date)
       );
@@ -121,6 +125,10 @@ async function ensureSchema() {
         CHECK (status IN ('pending', 'completed', 'skipped'));
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS monthly_target INTEGER NOT NULL DEFAULT 10;
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS goal_id INTEGER REFERENCES goals(id) ON DELETE SET NULL;
+      ALTER TABLE habits ADD COLUMN IF NOT EXISTS atomic_version TEXT NOT NULL DEFAULT '';
+      ALTER TABLE habits ADD COLUMN IF NOT EXISTS anchor_cue TEXT NOT NULL DEFAULT '';
+      ALTER TABLE habits ADD COLUMN IF NOT EXISTS half_life_days INTEGER NOT NULL DEFAULT 3;
+      ALTER TABLE habit_completions ADD COLUMN IF NOT EXISTS completion_type TEXT NOT NULL DEFAULT 'full';
       ALTER TABLE habits DROP CONSTRAINT IF EXISTS habits_frequency_type_check;
       ALTER TABLE habits ADD CONSTRAINT habits_frequency_type_check
         CHECK (frequency_type IN ('daily', 'weekdays', 'custom_weekly', 'every_n_days', 'custom_monthly'));

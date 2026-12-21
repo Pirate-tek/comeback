@@ -62,6 +62,13 @@ function renderTrendSvg(trend) {
     </svg>`;
 }
 
+function stateBadgeClass(state) {
+  if (state === 'healthy') return 'badge-green';
+  if (state === 'recovering') return 'badge-low';
+  if (state === 'at risk') return 'badge-medium';
+  return 'badge-high';
+}
+
 export async function renderAnalytics(container) {
   const today = localTodayStr();
   container.innerHTML = '<div class="loading-state">Calculating analytics…</div>';
@@ -231,6 +238,59 @@ export async function renderAnalytics(container) {
           </div>
         </section>
       </div>
+
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-header">
+          <h2 class="card-title">Atomic Habit System Evaluations</h2>
+          <span class="muted" style="font-size:12px">Multi-dimensional health &amp; recovery diagnostics</span>
+        </div>
+        ${
+          !data.habitEvaluations || data.habitEvaluations.length === 0
+            ? '<div class="empty-state">No habits configured with an Atomic Version or Anchor Cue yet. Edit a habit to add one.</div>'
+            : `<div class="item-list" style="gap:12px">
+                ${data.habitEvaluations
+                  .map(
+                    (ev) => `
+                  <div class="item-row" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                      <div>
+                        <strong>${esc(ev.habit_name)}</strong>
+                        ${ev.anchor_cue ? `<span class="muted" style="font-size:12px;margin-left:8px">Cue: ${esc(ev.anchor_cue)}</span>` : ''}
+                      </div>
+                      <span class="badge ${stateBadgeClass(ev.systemHealthState)}">${esc(ev.systemHealthState.toUpperCase())}</span>
+                    </div>
+                    <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0;gap:8px">
+                      <div class="kpi-card" style="padding:8px 10px">
+                        <div class="kpi-label">Momentum</div>
+                        <div class="kpi-value num" style="font-size:18px">${ev.momentum}</div>
+                        <div class="kpi-sub">Half-life: ${ev.half_life_days}d</div>
+                      </div>
+                      <div class="kpi-card" style="padding:8px 10px">
+                        <div class="kpi-label">Consistency</div>
+                        <div class="kpi-value num" style="font-size:18px">${ev.consistency !== null ? `${ev.consistency}%` : '—'}</div>
+                        <div class="kpi-sub">Rhythmicity</div>
+                      </div>
+                      <div class="kpi-card" style="padding:8px 10px">
+                        <div class="kpi-label">Initiation Rate</div>
+                        <div class="kpi-value num" style="font-size:18px">${ev.initiationRate}%</div>
+                        <div class="kpi-sub">Full: ${ev.fullRate}%</div>
+                      </div>
+                      <div class="kpi-card" style="padding:8px 10px">
+                        <div class="kpi-label">Identity Votes</div>
+                        <div class="kpi-value num" style="font-size:18px">${ev.identitySignal.totalVotes}</div>
+                        <div class="kpi-sub">Trend: ${esc(ev.identitySignal.trend)}</div>
+                      </div>
+                    </div>
+                    <div style="font-size:12.5px;line-height:1.45">
+                      <div><span class="muted">Diagnosis:</span> ${esc(ev.diagnosis)}</div>
+                      <div style="margin-top:3px;color:#93c5fd"><strong>Recovery Action:</strong> ${esc(ev.recoveryAction)}</div>
+                    </div>
+                  </div>`
+                  )
+                  .join('')}
+              </div>`
+        }
+      </section>
 
       <section class="card">
         <div class="card-header">
