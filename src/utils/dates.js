@@ -46,11 +46,10 @@ function getWeekday(dateStr) {
   return parseDateUTC(dateStr).getUTCDay();
 }
 
-// Returns Monday-based week range [monday, sunday]
+// Returns Sunday-based week range [sunday, saturday]
 function getWeekRange(dateStr) {
   const day = getWeekday(dateStr);
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-  const start = addDays(dateStr, diffToMonday);
+  const start = addDays(dateStr, -day);
   const end = addDays(start, 6);
   return { start, end };
 }
