@@ -57,6 +57,8 @@ export async function renderDashboard(container, { navigate }) {
       () => api.dashboard(today),
       (data) => {
         const priorityLabel = { high: 'Must Do', medium: 'Should Do', low: 'Could Do' };
+        const dayInfo = getDayElapsedInfo();
+        const focus = pickFocusItem(data);
 
     container.innerHTML = `
       <div class="page-header">
@@ -70,26 +72,68 @@ export async function renderDashboard(container, { navigate }) {
         </div>
       </div>
 
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="kpi-label">Daily Completion</div>
-          <div class="kpi-value num">${data.dailyCompletionPct}%</div>
-          <div class="kpi-sub">${data.completedToday}/${data.totalTodayHabits} habits · ${data.completedTodayTodos ?? 0}/${data.totalTodayTodos ?? 0} ToDos</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Current Streak</div>
-          <div class="kpi-value num">${data.currentStreak}d</div>
-          <div class="kpi-sub">Longest: ${data.longestStreak}d</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Weekly Score</div>
-          <div class="kpi-value num">${data.weeklyScore}%</div>
-          <div class="kpi-sub">Current week average</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Active Goals</div>
-          <div class="kpi-value num">${data.goals.length}</div>
-          <div class="kpi-sub">${data.tasks.filter((t) => t.status === 'pending').length} pending tasks</div>
+      <div class="cockpit-grid">
+        <section class="cockpit-hero">
+          <div class="cockpit-ring-row">
+            ${renderExecutionRing(data.dailyCompletionPct)}
+            <div style="min-width:0">
+              <div class="kpi-label" style="text-transform:uppercase;letter-spacing:0.06em">Daily Execution</div>
+              <div style="font-size:20px;font-weight:700;letter-spacing:-0.01em">
+                ${data.completedToday}/${data.totalTodayHabits} Habits · ${data.completedTodayTodos ?? 0}/${data.totalTodayTodos ?? 0} ToDos
+              </div>
+              <div class="kpi-sub">
+                ${data.dailyCompletionPct === 100 && (data.totalTodayHabits + (data.totalTodayTodos || 0)) > 0 ? 'All scheduled items executed.' : 'Measure execution, not ambition.'}
+              </div>
+            </div>
+          </div>
+          <div class="cockpit-day-bar">
+            <div class="cockpit-day-meta">
+              <span class="mono">Now: ${esc(dayInfo.timeStr)} (${dayInfo.pct}% of day)</span>
+              <span class="mono">${esc(dayInfo.leftLabel)}</span>
+            </div>
+            <div class="progress-track" style="height:6px">
+              <div class="progress-fill accent" style="width:${dayInfo.pct}%"></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="cockpit-right">
+          ${
+            focus
+              ? `<div class="focus-now-card">
+                   <div style="min-width:0">
+                     <div class="kpi-label" style="color:var(--amber);margin-bottom:2px">FOCUS NOW · ${esc(focus.label.toUpperCase())}</div>
+                     <div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(focus.item.title || focus.item.name)}</div>
+                   </div>
+                   <button type="button" class="btn btn-primary btn-sm" id="focus-done-btn"
+                     data-focus-type="${focus.type}" data-focus-id="${focus.item.id}">
+                     Done ✓
+                   </button>
+                 </div>`
+              : `<div class="focus-now-card done">
+                   <div>
+                     <div class="kpi-label" style="color:var(--green);margin-bottom:2px">FOCUS NOW</div>
+                     <div style="font-weight:600">All habits &amp; ToDos cleared for today</div>
+                   </div>
+                 </div>`
+          }
+          <div class="telemetry-row">
+            <div class="telemetry-tile">
+              <div class="kpi-label">Streak</div>
+              <div class="kpi-value num" style="font-size:21px">${data.currentStreak}d</div>
+              <div class="kpi-sub">Best: ${data.longestStreak}d</div>
+            </div>
+            <div class="telemetry-tile">
+              <div class="kpi-label">Week Score</div>
+              <div class="kpi-value num" style="font-size:21px">${data.weeklyScore}%</div>
+              <div class="kpi-sub">Sun–Sat avg</div>
+            </div>
+            <div class="telemetry-tile">
+              <div class="kpi-label">Goals</div>
+              <div class="kpi-value num" style="font-size:21px">${data.goals.length}</div>
+              <div class="kpi-sub">${data.tasks.filter((t) => t.status === 'pending').length} pending</div>
+            </div>
+          </div>
         </div>
       </div>
 
