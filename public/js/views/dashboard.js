@@ -182,41 +182,22 @@ export async function renderDashboard(container, { navigate }) {
 
     container.querySelectorAll('[data-toggle-habit]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const row = btn.closest('.item-row');
-        const wasChecked = btn.classList.contains('checked');
-        btn.classList.toggle('checked', !wasChecked);
-        btn.textContent = !wasChecked ? '✓' : '';
-        if (row) {
-          row.classList.toggle('completed', !wasChecked);
-          row.classList.remove('atomic-done');
-        }
         try {
           await api.toggleHabit(btn.dataset.toggleHabit, today, undefined, undefined, localTimeStr());
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');
-          await renderDashboard(container, { navigate });
         }
       });
     });
 
     container.querySelectorAll('[data-toggle-atomic]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const row = btn.closest('.item-row');
-        const checkBtn = row?.querySelector('.check-btn');
-        if (row && checkBtn) {
-          const wasAtomic = row.classList.contains('atomic-done');
-          checkBtn.classList.toggle('checked', !wasAtomic);
-          checkBtn.textContent = !wasAtomic ? '✓' : '';
-          row.classList.toggle('completed', !wasAtomic);
-          row.classList.toggle('atomic-done', !wasAtomic);
-        }
         try {
           await api.toggleHabit(btn.dataset.toggleAtomic, today, undefined, 'atomic', localTimeStr());
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');
-          await renderDashboard(container, { navigate });
         }
       });
     });
@@ -224,20 +205,14 @@ export async function renderDashboard(container, { navigate }) {
     container.querySelectorAll('[data-toggle-task]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const nextStatus = btn.dataset.status === 'completed' ? 'pending' : 'completed';
-        const row = btn.closest('.item-row');
-        const isDone = nextStatus === 'completed';
-        btn.classList.toggle('checked', isDone);
-        btn.textContent = isDone ? '✓' : '';
-        if (row) row.classList.toggle('completed', isDone);
         try {
           await api.updateTask(btn.dataset.toggleTask, {
             status: nextStatus,
-            completed_date: isDone ? today : null,
+            completed_date: nextStatus === 'completed' ? today : null,
           });
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');
-          await renderDashboard(container, { navigate });
         }
       });
     });

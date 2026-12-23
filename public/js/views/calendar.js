@@ -62,7 +62,7 @@ export async function renderCalendar(container, { onlyDay = false } = {}) {
                 const dotClass = d.date > today ? 'future' : d.indicator;
                 return `
                   <button type="button"
-                    class="cal-cell ${d.date === today ? 'today' : ''} ${d.date === selectedDay ? 'selected' : ''}"
+                    class="cal-cell ${d.date === selectedDay ? 'selected' : ''}"
                     data-day="${d.date}"
                     title="${d.date}: ${d.completed}/${d.total}">
                     <span class="cal-day-num mono">${dayNum}</span>

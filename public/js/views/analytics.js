@@ -323,7 +323,7 @@ export async function renderAnalytics(container) {
                       <strong>${esc(th.name)}</strong>
                       ${th.target_time ? `<span class="badge badge-green mono">Target: ${esc(th.target_time)}</span>` : ''}
                     </div>
-                    <div class="sub-kpi-grid">
+                    <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0;gap:8px">
                       <div class="kpi-card" style="padding:8px 10px">
                         <div class="kpi-label">Average Time</div>
                         <div class="kpi-value mono" style="font-size:18px">${th.avgTime || '—'}</div>
@@ -369,7 +369,7 @@ export async function renderAnalytics(container) {
                       </div>
                       <span class="badge ${stateBadgeClass(ev.systemHealthState)}">${esc(ev.systemHealthState.toUpperCase())}</span>
                     </div>
-                    <div class="sub-kpi-grid">
+                    <div class="kpi-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));margin:0;gap:8px">
                       <div class="kpi-card" style="padding:8px 10px">
                         <div class="kpi-label">Momentum</div>
                         <div class="kpi-value num" style="font-size:18px">${ev.momentum}</div>
