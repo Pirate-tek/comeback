@@ -9,6 +9,45 @@ import {
 } from '../utils.js';
 import { openSkipTaskModal } from './tasks.js';
 
+function renderExecutionRing(pct) {
+  const r = 34;
+  const c = 2 * Math.PI * r;
+  const offset = c - (Math.max(0, Math.min(100, pct)) / 100) * c;
+  const color = pct === 100 ? '#22c55e' : pct >= 50 ? '#3b82f6' : '#f59e0b';
+  return `
+    <svg width="84" height="84" viewBox="0 0 84 84" style="flex-shrink:0">
+      <circle cx="42" cy="42" r="${r}" fill="none" stroke="#1b2436" stroke-width="7" />
+      <circle cx="42" cy="42" r="${r}" fill="none" stroke="${color}" stroke-width="7"
+        stroke-linecap="round" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+        transform="rotate(-90 42 42)" style="transition:stroke-dashoffset 0.35s ease" />
+      <text x="42" y="47" text-anchor="middle" fill="#eef2f7" font-size="16" font-weight="700" font-family="ui-monospace, monospace">${pct}%</text>
+    </svg>`;
+}
+
+function getDayElapsedInfo() {
+  const now = new Date();
+  const minsPassed = now.getHours() * 60 + now.getMinutes();
+  const pct = Math.round((minsPassed / 1440) * 100);
+  const minsLeft = Math.max(0, 1440 - minsPassed);
+  const hrsLeft = Math.floor(minsLeft / 60);
+  const remMins = minsLeft % 60;
+  return {
+    timeStr: localTimeStr(),
+    pct,
+    leftLabel: `${hrsLeft}h ${remMins}m left today`,
+  };
+}
+
+function pickFocusItem(data) {
+  const highTask = (data.tasks || []).find((t) => t.status === 'pending' && t.priority === 'high');
+  if (highTask) return { type: 'task', item: highTask, label: 'Must-Do ToDo' };
+  const pendingTask = (data.tasks || []).find((t) => t.status === 'pending');
+  if (pendingTask) return { type: 'task', item: pendingTask, label: 'Pending ToDo' };
+  const pendingHabit = (data.habits || []).find((h) => !h.completed);
+  if (pendingHabit) return { type: 'habit', item: pendingHabit, label: 'Next Habit' };
+  return null;
+}
+
 export async function renderDashboard(container, { navigate }) {
   const today = localTodayStr();
   try {
@@ -176,6 +215,24 @@ export async function renderDashboard(container, { navigate }) {
 
     container.querySelector('#dash-go-habits').addEventListener('click', () => navigate('habits'));
     container.querySelector('#dash-go-tasks').addEventListener('click', () => navigate('tasks'));
+    const focusBtn = container.querySelector('#focus-done-btn');
+    if (focusBtn) {
+      focusBtn.addEventListener('click', async () => {
+        try {
+          if (focusBtn.dataset.focusType === 'task') {
+            await api.updateTask(focusBtn.dataset.focusId, {
+              status: 'completed',
+              completed_date: today,
+            });
+          } else {
+            await api.toggleHabit(focusBtn.dataset.focusId, today, true, 'full', localTimeStr());
+          }
+          await renderDashboard(container, { navigate });
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
     container.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => navigate(btn.dataset.nav));
     });
