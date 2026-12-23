@@ -4,7 +4,6 @@ import { renderDashboard } from './views/dashboard.js';
 import { renderHabits } from './views/habits.js';
 import { renderTasks } from './views/tasks.js';
 import { renderGoals } from './views/goals.js';
-import { renderNotes } from './views/notes.js';
 import { renderCalendar } from './views/calendar.js';
 import { renderAnalytics } from './views/analytics.js';
 import { renderSettings } from './views/settings.js';
@@ -14,7 +13,6 @@ const VIEWS = {
   habits: renderHabits,
   tasks: renderTasks,
   goals: renderGoals,
-  notes: renderNotes,
   calendar: renderCalendar,
   analytics: renderAnalytics,
   settings: renderSettings,

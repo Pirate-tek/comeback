@@ -691,7 +691,7 @@ textarea { min-height: 76px; resize: vertical; }
   -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--border);
   z-index: 30;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(6, 1fr);
 }
 .mobile-nav-item {
   border: none;
