@@ -55,6 +55,8 @@
         <span id="topbar-date" class="topbar-date"></span>
       </div>
       <div class="topbar-right">
+        <button type="button" id="cmdk-btn" class="btn btn-ghost btn-sm hide-sm" title="Command Palette (Ctrl+K)">⌘K</button>
+        <button type="button" id="focus-btn" class="btn btn-ghost btn-sm focus-btn" title="Distraction-free Focus Mode">Focus</button>
         <button type="button" id="sync-btn" class="btn btn-ghost btn-sm" title="Sync now">
           <span class="sync-dot"></span>
           <span class="hide-sm">Synced</span>
@@ -132,6 +134,14 @@
         <button type="button" id="modal-close" class="btn-icon" aria-label="Close">✕</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Command Palette -->
+  <div id="cmdk-backdrop" class="cmdk-backdrop hidden" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="cmdk-panel">
+      <input id="cmdk-input" class="cmdk-input" type="text" placeholder="Type a command, view, or habit name…" autocomplete="off" />
+      <div id="cmdk-list" class="cmdk-list"></div>
     </div>
   </div>
 

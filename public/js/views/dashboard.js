@@ -208,7 +208,7 @@ export async function renderDashboard(container, { navigate }) {
         </section>
       </div>
 
-      <div class="grid-2">
+      <div class="grid-2 focus-hide">
         <section class="card">
           <div class="card-header">
             <h2 class="card-title">Weekly Performance</h2>

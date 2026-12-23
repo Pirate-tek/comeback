@@ -24,6 +24,25 @@ let selectedDate = localTodayStr();
 let showArchived = false;
 let showAllHabits = false;
 
+function getSunSatWeekDays(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const sunday = new Date(y, m - 1, d - dt.getDay());
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const cur = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
+    const yy = cur.getFullYear();
+    const mm = String(cur.getMonth() + 1).padStart(2, '0');
+    const dd = String(cur.getDate()).padStart(2, '0');
+    days.push({
+      date: `${yy}-${mm}-${dd}`,
+      dayName: WEEKDAYS[cur.getDay()],
+      dayNum: cur.getDate(),
+    });
+  }
+  return days;
+}
+
 function formatFreq(habit) {
   if (habit.frequency_type === 'daily') return 'Daily';
   if (habit.frequency_type === 'weekdays') {
@@ -387,6 +406,27 @@ export async function renderHabits(container) {
         </div>
       </div>
 
+      <div class="week-strip">
+        ${(() => {
+          const today = localTodayStr();
+          const calCache = getCached(`/calendar?month=${encodeURIComponent(selectedDate.slice(0, 7))}`);
+          const calMap = new Map((calCache?.days || []).map((c) => [c.date, c.indicator]));
+          return getSunSatWeekDays(selectedDate)
+            .map((w) => {
+              const ind = w.date > today ? '' : calMap.get(w.date) || '';
+              return `
+                <button type="button"
+                  class="week-pill ${w.date === selectedDate ? 'active' : ''} ${w.date === today ? 'is-today' : ''}"
+                  data-week-date="${w.date}">
+                  <span class="week-pill-day">${w.dayName}</span>
+                  <span class="week-pill-num">${w.dayNum}</span>
+                  <span class="week-pill-dot ${ind}"></span>
+                </button>`;
+            })
+            .join('');
+        })()}
+      </div>
+
       <div class="item-list" id="habits-list">
         ${visibleHabits.length === 0
         ? '<div class="empty-state">No habits scheduled for this day. Create one or pick another date.</div>'
@@ -435,6 +475,13 @@ export async function renderHabits(container) {
         selectedDate = e.target.value;
         renderHabits(container);
       }
+    });
+
+    container.querySelectorAll('[data-week-date]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedDate = btn.dataset.weekDate;
+        renderHabits(container);
+      });
     });
 
     const archBtn = container.querySelector('#toggle-archived-btn');

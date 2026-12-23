@@ -845,6 +845,111 @@ textarea { min-height: 76px; resize: vertical; }
 .action-menu-item.danger { color: #fca5a5; }
 .action-menu-item.danger:hover { background: var(--red-dim); }
 
+/* 7-Day Interactive Week Strip */
+.week-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.week-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.week-pill:hover { background: var(--surface-2); color: var(--text); }
+.week-pill.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: #93c5fd;
+}
+.week-pill.is-today .week-pill-day { color: var(--green); font-weight: 700; }
+.week-pill-day { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.week-pill-num { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.week-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
+.week-pill-dot.all { background: var(--green); }
+.week-pill-dot.partial { background: var(--amber); }
+.week-pill-dot.none { background: var(--red); }
+
+/* Command Palette (Ctrl+K) */
+.cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(5, 8, 14, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 16px 16px;
+  z-index: 90;
+}
+.cmdk-panel {
+  width: 100%;
+  max-width: 520px;
+  background: var(--surface);
+  border: 1px solid #2e3b56;
+  border-radius: var(--radius);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  overflow: hidden;
+}
+.cmdk-input {
+  width: 100%;
+  padding: 14px 16px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  font-size: 14.5px;
+  color: var(--text);
+  outline: none;
+}
+.cmdk-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cmdk-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.cmdk-item:hover, .cmdk-item.selected { background: var(--accent-dim); color: #93c5fd; }
+.cmdk-hint { font-size: 11px; color: var(--muted); }
+
+/* Focus Mode */
+body.focus-mode .sidebar,
+body.focus-mode .mobile-nav { display: none !important; }
+body.focus-mode .main-content {
+  margin: 0 auto;
+  max-width: 960px;
+}
+body.focus-mode .focus-hide { display: none !important; }
+.focus-btn.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: #93c5fd;
+}
+
 /* =========================================================
    Notion-style Notes & Block Editor
    ========================================================= */
