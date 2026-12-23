@@ -242,7 +242,10 @@ textarea { min-height: 76px; resize: vertical; }
   border: 1px solid var(--border);
   background: var(--surface-2);
   cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
 }
+.user-pill:hover { background: var(--surface-hover); border-color: #36445e; }
+.user-pill.active { border-color: var(--accent); background: var(--accent-dim); }
 .user-avatar {
   width: 26px;
   height: 26px;
@@ -328,6 +331,13 @@ textarea { min-height: 76px; resize: vertical; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 14px 16px;
+  transition: border-color 0.15s;
+}
+.kpi-card:hover { border-color: #334155; }
+.sub-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
 .kpi-value { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -375,6 +385,7 @@ textarea { min-height: 76px; resize: vertical; }
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
 }
 .item-row.completed { opacity: 0.72; }
 .item-row.high-priority { border-left: 3px solid var(--red); }
@@ -545,6 +556,7 @@ textarea { min-height: 76px; resize: vertical; }
   text-align: left;
 }
 .cal-cell:hover { border-color: #475569; }
+.cal-cell.today { border-color: rgba(59, 130, 246, 0.55); background: rgba(59, 130, 246, 0.08); }
 .cal-cell.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .cal-cell.empty { background: transparent; border-color: transparent; cursor: default; }
 .cal-day-num { font-size: 12px; font-weight: 600; }
@@ -615,6 +627,10 @@ textarea { min-height: 76px; resize: vertical; }
   padding: 16px;
   z-index: 50;
 }
+@keyframes modalIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 .modal-panel {
   width: 100%;
   max-width: 480px;
@@ -624,6 +640,7 @@ textarea { min-height: 76px; resize: vertical; }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px;
+  animation: modalIn 0.14s ease-out;
 }
 .modal-header {
   display: flex;
@@ -692,6 +709,8 @@ textarea { min-height: 76px; resize: vertical; }
   .main-content { padding: 14px 14px 76px; }
   .hide-sm { display: none; }
   .form-row { grid-template-columns: 1fr; }
+  .sub-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cal-cell { min-height: 44px; padding: 5px; }
 
   .item-row {
     align-items: flex-start;

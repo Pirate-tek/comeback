@@ -286,14 +286,20 @@ export async function renderTasks(container) {
     container.querySelectorAll('[data-toggle]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const nextStatus = btn.dataset.status === 'completed' ? 'pending' : 'completed';
+        const isDone = nextStatus === 'completed';
+        const row = btn.closest('.item-row');
+        btn.classList.toggle('checked', isDone);
+        btn.textContent = isDone ? '✓' : '';
+        if (row) row.classList.toggle('completed', isDone);
         try {
           await api.updateTask(btn.dataset.toggle, {
             status: nextStatus,
-            completed_date: nextStatus === 'completed' ? today : null,
+            completed_date: isDone ? today : null,
           });
           await renderTasks(container);
         } catch (err) {
           showToast(err.message, 'error');
+          await renderTasks(container);
         }
       });
     });

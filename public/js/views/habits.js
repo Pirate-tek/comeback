@@ -503,22 +503,41 @@ export async function renderHabits(container) {
 
     container.querySelectorAll('[data-toggle]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        const row = btn.closest('.item-row');
+        const wasChecked = btn.classList.contains('checked');
+        btn.classList.toggle('checked', !wasChecked);
+        btn.textContent = !wasChecked ? '✓' : '';
+        if (row) {
+          row.classList.toggle('completed', !wasChecked);
+          row.classList.remove('atomic-done');
+        }
         try {
           await api.toggleHabit(btn.dataset.toggle, selectedDate, undefined, undefined, localTimeStr());
           await renderHabits(container);
         } catch (err) {
           showToast(err.message, 'error');
+          await renderHabits(container);
         }
       });
     });
 
     container.querySelectorAll('[data-atomic]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        const row = btn.closest('.item-row');
+        const checkBtn = row?.querySelector('.check-btn');
+        if (row && checkBtn) {
+          const wasAtomic = row.classList.contains('atomic-done');
+          checkBtn.classList.toggle('checked', !wasAtomic);
+          checkBtn.textContent = !wasAtomic ? '✓' : '';
+          row.classList.toggle('completed', !wasAtomic);
+          row.classList.toggle('atomic-done', !wasAtomic);
+        }
         try {
           await api.toggleHabit(btn.dataset.atomic, selectedDate, undefined, 'atomic', localTimeStr());
           await renderHabits(container);
         } catch (err) {
           showToast(err.message, 'error');
+          await renderHabits(container);
         }
       });
     });

@@ -37,6 +37,8 @@ function setActiveNav(view) {
   document.querySelectorAll('[data-view]').forEach((el) => {
     el.classList.toggle('active', el.dataset.view === view);
   });
+  const pill = document.getElementById('user-pill');
+  if (pill) pill.classList.toggle('active', view === 'settings');
 }
 
 async function navigate(view) {
