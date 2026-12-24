@@ -23,7 +23,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 let selectedDate = localTodayStr();
 let showArchived = false;
 let showAllHabits = false;
-let selectedGoalTab = 'all';
+let selectedGoalTab = null;
 
 function getSunSatWeekDays(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -385,13 +385,19 @@ export async function renderHabits(container) {
       ? data.habits
       : data.habits.filter((h) => h.status === 'archived' || h.scheduledToday);
 
+    const unlinkedCount = dayFiltered.filter((h) => !h.goal_id).length;
+
+    if (
+      !selectedGoalTab ||
+      (selectedGoalTab !== 'unlinked' && !goals.some((g) => String(g.id) === selectedGoalTab))
+    ) {
+      selectedGoalTab = goals.length > 0 ? String(goals[0].id) : 'unlinked';
+    }
+
     const visibleHabits = dayFiltered.filter((h) => {
-      if (selectedGoalTab === 'all') return true;
       if (selectedGoalTab === 'unlinked') return !h.goal_id;
       return String(h.goal_id) === selectedGoalTab;
     });
-
-    const unlinkedCount = dayFiltered.filter((h) => !h.goal_id).length;
 
     container.innerHTML = `
       <div class="page-header">
@@ -413,9 +419,6 @@ export async function renderHabits(container) {
       </div>
 
       <div class="goal-tabs">
-        <button type="button" class="goal-tab ${selectedGoalTab === 'all' ? 'active' : ''}" data-goal-tab="all">
-          All (${dayFiltered.length})
-        </button>
         ${goals
           .map((g) => {
             const cnt = dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)).length;
@@ -425,10 +428,8 @@ export async function renderHabits(container) {
           })
           .join('')}
         ${
-          unlinkedCount > 0
-            ? `<button type="button" class="goal-tab ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked">
-                General (${unlinkedCount})
-              </button>`
+          unlinkedCount > 0 || goals.length === 0
+            ? `<button type="button" class="goal-tab ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked" title="General habits (${unlinkedCount})" style="padding:0 10px;font-weight:700">•</button>`
             : ''
         }
       </div>
