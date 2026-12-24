@@ -8,6 +8,7 @@ import {
   showToast,
 } from '../utils.js';
 import { openSkipTaskModal } from './tasks.js';
+import { openHabitInfoModal } from './habits.js';
 
 function renderExecutionRing(pct) {
   const r = 34;
@@ -202,7 +203,7 @@ export async function renderDashboard(container, { navigate }) {
               const winLabel = formatHabitWindow(h);
               const windowPassed = !h.completed && Boolean(winEnd) && winEnd < nowHHMM;
               return `
-                  <div class="item-row ${h.completed ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}">
+                  <div class="item-row ${h.completed ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}" data-dash-habit-id="${h.id}">
                     <div class="item-left">
                       <button type="button" class="check-btn ${h.completed ? 'checked' : ''}" data-toggle-habit="${h.id}" aria-label="Toggle ${esc(h.name)}">
                         ${h.completed ? '✓' : ''}
@@ -213,8 +214,6 @@ export async function renderDashboard(container, { navigate }) {
                           ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
                         </div>
                         <div class="item-meta">
-                          ${winLabel ? `<span class="mono" style="color:${windowPassed ? 'var(--amber)' : 'var(--muted)'}">${windowPassed ? `Passed ${esc(winLabel)}` : esc(winLabel)}</span>` : '<span>Anytime</span>'}
-                          ${h.track_time && h.completed && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                           <span>Streak: ${h.currentStreak}d</span>
                         </div>
                       </div>
@@ -343,6 +342,25 @@ export async function renderDashboard(container, { navigate }) {
           await renderDashboard(container, { navigate });
         } catch (err) {
           showToast(err.message, 'error');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-dash-habit-id]').forEach((row) => {
+      let tapCount = 0;
+      let tapTimer = null;
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('button, input')) return;
+        tapCount++;
+        clearTimeout(tapTimer);
+        if (tapCount >= 3) {
+          tapCount = 0;
+          const habit = (data.habits || []).find((h) => String(h.id) === row.dataset.dashHabitId);
+          if (habit) openHabitInfoModal(habit);
+        } else {
+          tapTimer = setTimeout(() => {
+            tapCount = 0;
+          }, 650);
         }
       });
     });

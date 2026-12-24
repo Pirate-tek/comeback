@@ -44,6 +44,41 @@ function getSunSatWeekDays(dateStr) {
   return days;
 }
 
+export function openHabitInfoModal(h) {
+  const timeLabel = h.target_time
+    ? `${h.target_time}${h.target_end_time ? `–${h.target_end_time}` : ''}`
+    : 'Anytime';
+
+  openModal(
+    h.name,
+    `<div class="form-stack">
+      <div class="kpi-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:0">
+        <div class="kpi-card" style="padding:10px 12px">
+          <div class="kpi-label">Frequency</div>
+          <div style="font-weight:600">${esc(formatFreq(h))}</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px">
+          <div class="kpi-label">Time Slot</div>
+          <div class="mono" style="font-weight:600">${esc(timeLabel)}</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px">
+          <div class="kpi-label">Current / Best Streak</div>
+          <div class="mono" style="font-weight:600">${h.currentStreak || 0}d / ${h.longestStreak || 0}d</div>
+        </div>
+        <div class="kpi-card" style="padding:10px 12px">
+          <div class="kpi-label">Week / Month Rate</div>
+          <div class="mono" style="font-weight:600">${h.weeklyRate ?? 0}% / ${h.monthlyRate ?? 0}%</div>
+        </div>
+      </div>
+      ${h.goal_title ? `<div><span class="muted">Linked Goal:</span> <strong>${esc(h.goal_title)}</strong></div>` : ''}
+      ${h.anchor_cue ? `<div><span class="muted">Anchor Cue:</span> ${esc(h.anchor_cue)}</div>` : ''}
+      ${h.atomic_version ? `<div><span class="muted">2-Min Atomic Version:</span> ${esc(h.atomic_version)}</div>` : ''}
+      ${h.loggedTimeToday ? `<div><span class="muted">Logged Check-In Today:</span> <span class="mono">${esc(h.loggedTimeToday)}</span></div>` : ''}
+      ${h.description ? `<div><span class="muted">Notes:</span> ${esc(h.description)}</div>` : ''}
+    </div>`
+  );
+}
+
 function formatFreq(habit) {
   if (habit.frequency_type === 'daily') return 'Daily';
   if (habit.frequency_type === 'weekdays') {
@@ -504,12 +539,7 @@ export async function renderHabits(container) {
                       ${h.swappedTask ? `<span class="badge badge-medium">⇄ Swapped: ${esc(h.swappedTask.title)}</span>` : ''}
                     </div>
                     <div class="item-meta">
-                      <span>${esc(formatFreq(h))}</span>
-                      ${h.target_time ? `<span class="mono">${esc(h.target_time)}${h.target_end_time ? `–${esc(h.target_end_time)}` : ''}</span>` : '<span>Anytime</span>'}
-                      ${h.anchor_cue ? `<span>Cue: ${esc(h.anchor_cue)}</span>` : ''}
-                      ${h.track_time && h.completedToday && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
-                      <span>Streak: <strong class="num">${h.currentStreak}</strong> (Best: ${h.longestStreak})</span>
-                      <span>Month: ${h.monthlyRate ?? 0}%</span>
+                      <span>Streak: <strong class="num">${h.currentStreak}d</strong></span>
                     </div>
                   </div>
                 </div>
@@ -671,6 +701,26 @@ export async function renderHabits(container) {
           }
         );
         openActionMenu(btn, items);
+      });
+    });
+
+    // Triple-tap on habit row to open Info Card
+    container.querySelectorAll('[data-habit-id]').forEach((row) => {
+      let tapCount = 0;
+      let tapTimer = null;
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('button, input')) return;
+        tapCount++;
+        clearTimeout(tapTimer);
+        if (tapCount >= 3) {
+          tapCount = 0;
+          const habit = data.habits.find((h) => String(h.id) === row.dataset.habitId);
+          if (habit) openHabitInfoModal(habit);
+        } else {
+          tapTimer = setTimeout(() => {
+            tapCount = 0;
+          }, 650);
+        }
       });
     });
 
