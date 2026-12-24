@@ -24,6 +24,7 @@ let selectedDate = localTodayStr();
 let showArchived = false;
 let showAllHabits = false;
 let selectedGoalTab = null;
+let goalRailScrollLeft = 0;
 
 function getSunSatWeekDays(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -437,6 +438,9 @@ export async function renderHabits(container) {
   const cachedG = getCached('/goals');
 
   const draw = ([data, goalsData]) => {
+    const existingRail = container.querySelector('.habits-split-rail');
+    if (existingRail) goalRailScrollLeft = existingRail.scrollLeft;
+
     const goals = (goalsData.goals || []).filter(
       (g) => g.status === 'active' && (!g.start_date || g.start_date <= selectedDate)
     );
@@ -564,6 +568,18 @@ export async function renderHabits(container) {
         </div>
       </div>
     `;
+
+    const railEl = container.querySelector('.habits-split-rail');
+    if (railEl) {
+      railEl.scrollLeft = goalRailScrollLeft;
+      railEl.addEventListener(
+        'scroll',
+        () => {
+          goalRailScrollLeft = railEl.scrollLeft;
+        },
+        { passive: true }
+      );
+    }
 
     container.querySelectorAll('[data-goal-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
