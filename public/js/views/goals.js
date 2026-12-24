@@ -160,7 +160,13 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
             <option value="custom_monthly">10x / Month</option>
           </select>
         </div>
-        <div class="form-row">
+        <div class="form-group">
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;font-weight:600">
+            <input id="nh-anytime" type="checkbox" style="width:auto;min-height:auto" />
+            Anytime (no fixed time slot)
+          </label>
+        </div>
+        <div id="nh-time-row" class="form-row">
           <div class="form-group">
             <label for="nh-start-time">Start Time *</label>
             <input id="nh-start-time" type="time" required value="09:00" />
@@ -205,6 +211,17 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
         });
       }
 
+      const nhAnytime = body.querySelector('#nh-anytime');
+      const nhTimeRow = body.querySelector('#nh-time-row');
+      const nhStart = body.querySelector('#nh-start-time');
+      const nhEnd = body.querySelector('#nh-end-time');
+      nhAnytime.addEventListener('change', () => {
+        const c = nhAnytime.checked;
+        nhTimeRow.classList.toggle('hidden', c);
+        nhStart.required = !c;
+        nhEnd.required = !c;
+      });
+
       const nhFreqSel = body.querySelector('#nh-freq');
       const nhWdWrap = body.querySelector('#nh-weekdays-wrap');
       nhFreqSel.addEventListener('change', () => {
@@ -229,8 +246,9 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
             weekly_target: 3,
             monthly_target: 10,
             goal_id: goal.id,
-            target_time: body.querySelector('#nh-start-time').value,
-            target_end_time: body.querySelector('#nh-end-time').value,
+            anytime: nhAnytime.checked,
+            target_time: nhAnytime.checked ? '' : nhStart.value,
+            target_end_time: nhAnytime.checked ? '' : nhEnd.value,
             start_date: localTodayStr(),
           });
           showToast('Habit created & linked', 'success');

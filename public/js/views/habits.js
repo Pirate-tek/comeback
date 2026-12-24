@@ -63,6 +63,7 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
   const isEdit = Boolean(habit);
   const freqType = habit?.frequency_type || 'daily';
   const freqDays = new Set(habit?.frequency_days || [1, 2, 3, 4, 5]);
+  const isAnytime = isEdit ? !habit?.target_time : false;
   const categories = [...new Set([...DEFAULT_CATEGORIES, ...existingCategories])];
 
   openModal(
@@ -92,14 +93,20 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
       .join('')}
         </select>
       </div>
-      <div class="form-row">
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;font-weight:600">
+          <input id="h-anytime" type="checkbox" ${isAnytime ? 'checked' : ''} style="width:auto;min-height:auto" />
+          Anytime (no fixed time slot)
+        </label>
+      </div>
+      <div id="h-time-range-row" class="form-row ${isAnytime ? 'hidden' : ''}">
         <div class="form-group">
           <label for="h-target-time">Start Time *</label>
-          <input id="h-target-time" type="time" required value="${esc(habit?.target_time || '09:00')}" />
+          <input id="h-target-time" type="time" ${isAnytime ? '' : 'required'} value="${esc(habit?.target_time || '09:00')}" />
         </div>
         <div class="form-group">
           <label for="h-target-end-time">End Time *</label>
-          <input id="h-target-end-time" type="time" required value="${esc(habit?.target_end_time || '10:00')}" />
+          <input id="h-target-end-time" type="time" ${isAnytime ? '' : 'required'} value="${esc(habit?.target_end_time || '10:00')}" />
         </div>
       </div>
       <div class="form-group">
@@ -184,6 +191,17 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
         pill.addEventListener('click', () => pill.classList.toggle('active'));
       });
 
+      const anytimeCb = body.querySelector('#h-anytime');
+      const timeRangeRow = body.querySelector('#h-time-range-row');
+      const tStartEl = body.querySelector('#h-target-time');
+      const tEndEl = body.querySelector('#h-target-end-time');
+      anytimeCb.addEventListener('change', () => {
+        const checked = anytimeCb.checked;
+        timeRangeRow.classList.toggle('hidden', checked);
+        tStartEl.required = !checked;
+        tEndEl.required = !checked;
+      });
+
       body.querySelector('#h-cancel').addEventListener('click', closeModal);
       body.querySelector('#habit-form').addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -209,8 +227,9 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
           anchor_cue: body.querySelector('#h-cue').value.trim(),
           half_life_days: Number(body.querySelector('#h-halflife').value) || 3,
           track_time: body.querySelector('#h-track-time').checked,
-          target_time: body.querySelector('#h-target-time').value,
-          target_end_time: body.querySelector('#h-target-end-time').value,
+          anytime: anytimeCb.checked,
+          target_time: anytimeCb.checked ? '' : tStartEl.value,
+          target_end_time: anytimeCb.checked ? '' : tEndEl.value,
         };
 
         try {
@@ -486,7 +505,7 @@ export async function renderHabits(container) {
                     </div>
                     <div class="item-meta">
                       <span>${esc(formatFreq(h))}</span>
-                      ${h.target_time ? `<span class="mono">${esc(h.target_time)}${h.target_end_time ? `–${esc(h.target_end_time)}` : ''}</span>` : ''}
+                      ${h.target_time ? `<span class="mono">${esc(h.target_time)}${h.target_end_time ? `–${esc(h.target_end_time)}` : ''}</span>` : '<span>Anytime</span>'}
                       ${h.anchor_cue ? `<span>Cue: ${esc(h.anchor_cue)}</span>` : ''}
                       ${h.track_time && h.completedToday && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                       <span>Streak: <strong class="num">${h.currentStreak}</strong> (Best: ${h.longestStreak})</span>

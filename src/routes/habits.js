@@ -160,15 +160,18 @@ router.post('/habits', async (req, res) => {
     const atomicVersion = String(req.body.atomic_version || '').trim();
     const anchorCue = String(req.body.anchor_cue || '').trim();
     const halfLifeDays = Math.min(14, Math.max(1, parseInt(req.body.half_life_days, 10) || 3));
+    const anytime = Boolean(req.body.anytime);
     const trackTime = Boolean(req.body.track_time);
-    const targetTime = normalizeTimeStr(req.body.target_time);
-    const targetEndTime = normalizeTimeStr(req.body.target_end_time);
+    const targetTime = anytime ? '' : normalizeTimeStr(req.body.target_time);
+    const targetEndTime = anytime ? '' : normalizeTimeStr(req.body.target_end_time);
 
-    if (!targetTime || !targetEndTime) {
-      return res.status(400).json({ error: 'Start time and end time are required' });
-    }
-    if (targetEndTime <= targetTime) {
-      return res.status(400).json({ error: 'End time must be after start time' });
+    if (!anytime) {
+      if (!targetTime || !targetEndTime) {
+        return res.status(400).json({ error: 'Start time and end time are required (or check Anytime)' });
+      }
+      if (targetEndTime <= targetTime) {
+        return res.status(400).json({ error: 'End time must be after start time' });
+      }
     }
 
     if (!name) {
@@ -338,18 +341,21 @@ router.patch('/habits/:id', async (req, res) => {
         : habit.half_life_days || 3;
     const trackTime =
       req.body.track_time !== undefined ? Boolean(req.body.track_time) : Boolean(habit.track_time);
-    const targetTime =
-      req.body.target_time !== undefined
-        ? normalizeTimeStr(req.body.target_time)
-        : habit.target_time || '';
-    const targetEndTime =
-      req.body.target_end_time !== undefined
-        ? normalizeTimeStr(req.body.target_end_time)
-        : habit.target_end_time || '';
+    const anytime = req.body.anytime !== undefined ? Boolean(req.body.anytime) : false;
+    const targetTime = anytime
+      ? ''
+      : req.body.target_time !== undefined
+      ? normalizeTimeStr(req.body.target_time)
+      : habit.target_time || '';
+    const targetEndTime = anytime
+      ? ''
+      : req.body.target_end_time !== undefined
+      ? normalizeTimeStr(req.body.target_end_time)
+      : habit.target_end_time || '';
 
-    if (req.body.target_time !== undefined || req.body.target_end_time !== undefined) {
+    if (!anytime && (req.body.target_time !== undefined || req.body.target_end_time !== undefined || req.body.anytime === false)) {
       if (!targetTime || !targetEndTime) {
-        return res.status(400).json({ error: 'Start time and end time are required' });
+        return res.status(400).json({ error: 'Start time and end time are required (or check Anytime)' });
       }
       if (targetEndTime <= targetTime) {
         return res.status(400).json({ error: 'End time must be after start time' });

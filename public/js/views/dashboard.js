@@ -49,10 +49,13 @@ function formatHabitWindow(h) {
 
 function sortHabitsBySchedule(habits, nowHHMM) {
   return [...habits].sort((a, b) => {
+    const aAny = !a.target_time;
+    const bAny = !b.target_time;
     const aEnd = getHabitWindowEnd(a);
     const bEnd = getHabitWindowEnd(b);
-    const aGroup = a.completed ? 2 : aEnd && aEnd < nowHHMM ? 1 : 0;
-    const bGroup = b.completed ? 2 : bEnd && bEnd < nowHHMM ? 1 : 0;
+    // 0 = active/upcoming timed, 1 = passed-window timed, 2 = anytime uncompleted, 3 = completed
+    const aGroup = a.completed ? 3 : aAny ? 2 : aEnd && aEnd < nowHHMM ? 1 : 0;
+    const bGroup = b.completed ? 3 : bAny ? 2 : bEnd && bEnd < nowHHMM ? 1 : 0;
     if (aGroup !== bGroup) return aGroup - bGroup;
 
     const aTime = a.target_time || '99:99';
@@ -210,7 +213,7 @@ export async function renderDashboard(container, { navigate }) {
                           ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
                         </div>
                         <div class="item-meta">
-                          ${winLabel ? `<span class="mono" style="color:${windowPassed ? 'var(--amber)' : 'var(--muted)'}">${windowPassed ? `Passed ${esc(winLabel)}` : esc(winLabel)}</span>` : ''}
+                          ${winLabel ? `<span class="mono" style="color:${windowPassed ? 'var(--amber)' : 'var(--muted)'}">${windowPassed ? `Passed ${esc(winLabel)}` : esc(winLabel)}</span>` : '<span>Anytime</span>'}
                           ${h.track_time && h.completed && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                           <span>Streak: ${h.currentStreak}d</span>
                         </div>
