@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root { color-scheme: dark; }
+  body { @apply bg-canvas text-ink antialiased; }
+  :focus-visible { @apply outline outline-2 outline-offset-2 outline-accent; }
+  input:not([type=checkbox]), select, textarea {
+    @apply min-w-0 rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-ink;
+  }
+  input[type=checkbox] { @apply accent-accent; }
+  button:disabled { @apply cursor-not-allowed opacity-50; }
+}
+
+@layer components {
+  .button { @apply inline-flex min-h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-line bg-raised px-3 py-1.5 text-sm font-medium hover:border-accent; }
+  .primary { @apply border-accent bg-accent text-slate-950 hover:bg-blue-200; }
+  .quiet { @apply border-transparent bg-transparent hover:bg-raised; }
+  .danger { @apply border-red-900 text-red-300 hover:border-red-400; }
+  .panel { @apply min-w-0 rounded-xl border border-line bg-panel p-4 sm:p-5; }
+  .stack { @apply grid min-w-0 gap-4; }
+  .split { @apply grid min-w-0 gap-4 lg:grid-cols-2; }
+  .label { @apply text-xs font-semibold tracking-wide text-muted; }
+  .badge { @apply inline-flex rounded-md bg-raised px-2 py-0.5 text-xs text-muted; }
+  .row { @apply flex min-h-12 min-w-0 items-center gap-2 rounded-lg border border-line bg-canvas px-2 py-1.5 sm:px-3; }
+  .atomic { @apply border-amber-700/70 bg-amber-950/20; }
+  .done { @apply border-emerald-800 bg-emerald-950/50 text-emerald-300; }
+  .error { @apply rounded-lg border border-red-900 bg-red-950/40 p-3 text-sm text-red-200; }
+  .nav-link { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted hover:bg-raised hover:text-ink; }
+  .nav-link[aria-current=page] { @apply bg-raised font-semibold text-accent; }
+}
