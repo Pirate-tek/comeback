@@ -383,7 +383,7 @@ export async function renderHabits(container) {
   const cachedG = getCached('/goals');
 
   const draw = ([data, goalsData]) => {
-    const goals = goalsData.goals || [];
+    const goals = (goalsData.goals || []).filter((g) => g.status === 'active');
     const existingCategories = data.habits.map((h) => h.category).filter(Boolean);
 
     const dayFiltered = showAllHabits
@@ -396,7 +396,8 @@ export async function renderHabits(container) {
       !selectedGoalTab ||
       (selectedGoalTab !== 'unlinked' && !goals.some((g) => String(g.id) === selectedGoalTab))
     ) {
-      selectedGoalTab = goals.length > 0 ? String(goals[0].id) : 'unlinked';
+      selectedGoalTab =
+        unlinkedCount > 0 || goals.length === 0 ? 'unlinked' : String(goals[0].id);
     }
 
     const visibleHabits = dayFiltered.filter((h) => {
@@ -424,6 +425,11 @@ export async function renderHabits(container) {
       </div>
 
       <div class="goal-tabs">
+        ${
+          unlinkedCount > 0 || goals.length === 0
+            ? `<button type="button" class="goal-tab ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked" title="General habits (${unlinkedCount})" style="padding:0 10px;font-weight:700">•</button>`
+            : ''
+        }
         ${goals
           .map((g) => {
             const cnt = dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)).length;
@@ -432,11 +438,6 @@ export async function renderHabits(container) {
             </button>`;
           })
           .join('')}
-        ${
-          unlinkedCount > 0 || goals.length === 0
-            ? `<button type="button" class="goal-tab ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked" title="General habits (${unlinkedCount})" style="padding:0 10px;font-weight:700">•</button>`
-            : ''
-        }
       </div>
 
       <div class="week-strip">
