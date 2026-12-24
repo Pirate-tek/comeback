@@ -38,10 +38,21 @@ function getDayElapsedInfo() {
   };
 }
 
+function getHabitWindowEnd(h) {
+  return h.target_end_time || h.target_time || '';
+}
+
+function formatHabitWindow(h) {
+  if (!h.target_time) return '';
+  return h.target_end_time ? `${h.target_time}–${h.target_end_time}` : h.target_time;
+}
+
 function sortHabitsBySchedule(habits, nowHHMM) {
   return [...habits].sort((a, b) => {
-    const aGroup = a.completed ? 2 : a.target_time && a.target_time < nowHHMM ? 1 : 0;
-    const bGroup = b.completed ? 2 : b.target_time && b.target_time < nowHHMM ? 1 : 0;
+    const aEnd = getHabitWindowEnd(a);
+    const bEnd = getHabitWindowEnd(b);
+    const aGroup = a.completed ? 2 : aEnd && aEnd < nowHHMM ? 1 : 0;
+    const bGroup = b.completed ? 2 : bEnd && bEnd < nowHHMM ? 1 : 0;
     if (aGroup !== bGroup) return aGroup - bGroup;
 
     const aTime = a.target_time || '99:99';
@@ -56,16 +67,16 @@ function pickFocusItem(data, nowHHMM) {
   if (highTask) return { type: 'task', item: highTask, label: 'Must-Do ToDo' };
 
   const sorted = sortHabitsBySchedule(data.habits || [], nowHHMM);
-  const activeUpcomingHabit = sorted.find(
-    (h) => !h.completed && (!h.target_time || h.target_time >= nowHHMM)
-  );
+  const activeUpcomingHabit = sorted.find((h) => {
+    const end = getHabitWindowEnd(h);
+    return !h.completed && (!end || end >= nowHHMM);
+  });
   if (activeUpcomingHabit) {
+    const win = formatHabitWindow(activeUpcomingHabit);
     return {
       type: 'habit',
       item: activeUpcomingHabit,
-      label: activeUpcomingHabit.target_time
-        ? `Scheduled ${activeUpcomingHabit.target_time}`
-        : 'Next Habit',
+      label: win ? `Window ${win}` : 'Next Habit',
     };
   }
 
@@ -73,7 +84,10 @@ function pickFocusItem(data, nowHHMM) {
   if (pendingTask) return { type: 'task', item: pendingTask, label: 'Pending ToDo' };
 
   const passedHabit = sorted.find((h) => !h.completed);
-  if (passedHabit) return { type: 'habit', item: passedHabit, label: `Catch Up (${passedHabit.target_time})` };
+  if (passedHabit) {
+    const win = formatHabitWindow(passedHabit);
+    return { type: 'habit', item: passedHabit, label: win ? `Catch Up (${win})` : 'Catch Up' };
+  }
 
   return null;
 }
@@ -181,7 +195,9 @@ export async function renderDashboard(container, { navigate }) {
         : orderedHabits
           .map(
             (h) => {
-              const windowPassed = !h.completed && Boolean(h.target_time) && h.target_time < nowHHMM;
+              const winEnd = getHabitWindowEnd(h);
+              const winLabel = formatHabitWindow(h);
+              const windowPassed = !h.completed && Boolean(winEnd) && winEnd < nowHHMM;
               return `
                   <div class="item-row ${h.completed ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}">
                     <div class="item-left">
@@ -194,7 +210,7 @@ export async function renderDashboard(container, { navigate }) {
                           ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
                         </div>
                         <div class="item-meta">
-                          ${h.target_time ? `<span class="mono" style="color:${windowPassed ? 'var(--amber)' : 'var(--muted)'}">${windowPassed ? `Passed ${esc(h.target_time)}` : `At ${esc(h.target_time)}`}</span>` : ''}
+                          ${winLabel ? `<span class="mono" style="color:${windowPassed ? 'var(--amber)' : 'var(--muted)'}">${windowPassed ? `Passed ${esc(winLabel)}` : esc(winLabel)}</span>` : ''}
                           ${h.track_time && h.completed && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                           <span>Streak: ${h.currentStreak}d</span>
                         </div>

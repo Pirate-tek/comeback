@@ -162,6 +162,14 @@ router.post('/habits', async (req, res) => {
     const halfLifeDays = Math.min(14, Math.max(1, parseInt(req.body.half_life_days, 10) || 3));
     const trackTime = Boolean(req.body.track_time);
     const targetTime = normalizeTimeStr(req.body.target_time);
+    const targetEndTime = normalizeTimeStr(req.body.target_end_time);
+
+    if (!targetTime || !targetEndTime) {
+      return res.status(400).json({ error: 'Start time and end time are required' });
+    }
+    if (targetEndTime <= targetTime) {
+      return res.status(400).json({ error: 'End time must be after start time' });
+    }
 
     if (!name) {
       return res.status(400).json({ error: 'Habit name is required' });
@@ -190,8 +198,8 @@ router.post('/habits', async (req, res) => {
     }
 
     const created = await db.queryOne(
-      `INSERT INTO habits (user_id, name, description, category, frequency_type, frequency_days, weekly_target, interval_days, monthly_target, goal_id, atomic_version, anchor_cue, half_life_days, track_time, target_time, start_date, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'active')
+      `INSERT INTO habits (user_id, name, description, category, frequency_type, frequency_days, weekly_target, interval_days, monthly_target, goal_id, atomic_version, anchor_cue, half_life_days, track_time, target_time, target_end_time, start_date, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'active')
        RETURNING *`,
       [
         req.userId,
@@ -209,6 +217,7 @@ router.post('/habits', async (req, res) => {
         halfLifeDays,
         trackTime,
         targetTime,
+        targetEndTime,
         startDate,
       ]
     );
@@ -333,15 +342,28 @@ router.patch('/habits/:id', async (req, res) => {
       req.body.target_time !== undefined
         ? normalizeTimeStr(req.body.target_time)
         : habit.target_time || '';
+    const targetEndTime =
+      req.body.target_end_time !== undefined
+        ? normalizeTimeStr(req.body.target_end_time)
+        : habit.target_end_time || '';
+
+    if (req.body.target_time !== undefined || req.body.target_end_time !== undefined) {
+      if (!targetTime || !targetEndTime) {
+        return res.status(400).json({ error: 'Start time and end time are required' });
+      }
+      if (targetEndTime <= targetTime) {
+        return res.status(400).json({ error: 'End time must be after start time' });
+      }
+    }
 
     const updated = await db.queryOne(
       `UPDATE habits
        SET name = $1, description = $2, category = $3, frequency_type = $4, frequency_days = $5,
            weekly_target = $6, interval_days = $7, monthly_target = $8, goal_id = $9,
            atomic_version = $10, anchor_cue = $11, half_life_days = $12,
-           track_time = $13, target_time = $14,
-           start_date = $15, status = $16, updated_at = NOW()
-       WHERE id = $17 AND user_id = $18
+           track_time = $13, target_time = $14, target_end_time = $15,
+           start_date = $16, status = $17, updated_at = NOW()
+       WHERE id = $18 AND user_id = $19
        RETURNING *`,
       [
         name,
@@ -358,6 +380,7 @@ router.patch('/habits/:id', async (req, res) => {
         halfLifeDays,
         trackTime,
         targetTime,
+        targetEndTime,
         startDate,
         status,
         habit.id,

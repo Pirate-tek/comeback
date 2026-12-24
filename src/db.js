@@ -22,7 +22,7 @@ async function ensureSchema() {
     schemaReadyPromise = (async () => {
       const check = await pool.query(
         `SELECT 1 FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = 'habits' AND column_name = 'sort_order'
+         WHERE table_schema = 'public' AND table_name = 'habits' AND column_name = 'target_end_time'
          LIMIT 1`
       );
       if (check.rowCount > 0) return;
@@ -53,6 +53,7 @@ async function ensureSchema() {
         half_life_days INTEGER NOT NULL DEFAULT 3,
         track_time BOOLEAN NOT NULL DEFAULT FALSE,
         target_time TEXT NOT NULL DEFAULT '',
+        target_end_time TEXT NOT NULL DEFAULT '',
         sort_order INTEGER NOT NULL DEFAULT 0,
         start_date TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
@@ -143,6 +144,7 @@ async function ensureSchema() {
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS half_life_days INTEGER NOT NULL DEFAULT 3;
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS track_time BOOLEAN NOT NULL DEFAULT FALSE;
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS target_time TEXT NOT NULL DEFAULT '';
+      ALTER TABLE habits ADD COLUMN IF NOT EXISTS target_end_time TEXT NOT NULL DEFAULT '';
       ALTER TABLE habits ADD COLUMN IF NOT EXISTS sort_order INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE habit_completions ADD COLUMN IF NOT EXISTS completion_type TEXT NOT NULL DEFAULT 'full';
       ALTER TABLE habit_completions ADD COLUMN IF NOT EXISTS logged_time TEXT;

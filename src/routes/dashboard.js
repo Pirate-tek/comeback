@@ -189,6 +189,7 @@ router.get('/dashboard', async (req, res) => {
           loggedTimeToday: timeMap.get(h.id)?.get(refDate) || null,
           track_time: Boolean(h.track_time),
           target_time: h.target_time || '',
+          target_end_time: h.target_end_time || '',
           hasAtomicConfig: Boolean(h.atomic_version || h.anchor_cue),
           currentStreak: streaks.currentStreak,
           swappedTask: swapMap.get(h.id) || null,

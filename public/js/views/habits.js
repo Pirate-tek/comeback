@@ -80,22 +80,26 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
         <label for="h-start">Start Date</label>
         <input id="h-start" type="date" required value="${esc(habit?.start_date || localTodayStr())}" />
       </div>
+      <div class="form-group">
+        <label for="h-goal">Linked Long-Term Goal (optional)</label>
+        <select id="h-goal">
+          <option value="">None</option>
+          ${goals
+      .map(
+        (g) =>
+          `<option value="${g.id}" ${Number(habit?.goal_id) === Number(g.id) ? 'selected' : ''}>${esc(g.title)}</option>`
+      )
+      .join('')}
+        </select>
+      </div>
       <div class="form-row">
         <div class="form-group">
-          <label for="h-goal">Linked Long-Term Goal (optional)</label>
-          <select id="h-goal">
-            <option value="">None</option>
-            ${goals
-        .map(
-          (g) =>
-            `<option value="${g.id}" ${Number(habit?.goal_id) === Number(g.id) ? 'selected' : ''}>${esc(g.title)}</option>`
-        )
-        .join('')}
-          </select>
+          <label for="h-target-time">Start Time *</label>
+          <input id="h-target-time" type="time" required value="${esc(habit?.target_time || '09:00')}" />
         </div>
         <div class="form-group">
-          <label for="h-target-time">Scheduled Time (optional)</label>
-          <input id="h-target-time" type="time" value="${esc(habit?.target_time || '')}" />
+          <label for="h-target-end-time">End Time *</label>
+          <input id="h-target-end-time" type="time" required value="${esc(habit?.target_end_time || '10:00')}" />
         </div>
       </div>
       <div class="form-group">
@@ -205,7 +209,8 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
           anchor_cue: body.querySelector('#h-cue').value.trim(),
           half_life_days: Number(body.querySelector('#h-halflife').value) || 3,
           track_time: body.querySelector('#h-track-time').checked,
-          target_time: body.querySelector('#h-target-time').value || '',
+          target_time: body.querySelector('#h-target-time').value,
+          target_end_time: body.querySelector('#h-target-end-time').value,
         };
 
         try {
@@ -480,7 +485,7 @@ export async function renderHabits(container) {
                     </div>
                     <div class="item-meta">
                       <span>${esc(formatFreq(h))}</span>
-                      ${h.target_time ? `<span class="mono">At ${esc(h.target_time)}</span>` : ''}
+                      ${h.target_time ? `<span class="mono">${esc(h.target_time)}${h.target_end_time ? `–${esc(h.target_end_time)}` : ''}</span>` : ''}
                       ${h.anchor_cue ? `<span>Cue: ${esc(h.anchor_cue)}</span>` : ''}
                       ${h.track_time && h.completedToday && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                       <span>Streak: <strong class="num">${h.currentStreak}</strong> (Best: ${h.longestStreak})</span>

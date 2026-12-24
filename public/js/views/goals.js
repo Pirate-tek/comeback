@@ -160,6 +160,16 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
             <option value="custom_monthly">10x / Month</option>
           </select>
         </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="nh-start-time">Start Time *</label>
+            <input id="nh-start-time" type="time" required value="09:00" />
+          </div>
+          <div class="form-group">
+            <label for="nh-end-time">End Time *</label>
+            <input id="nh-end-time" type="time" required value="10:00" />
+          </div>
+        </div>
         <div id="nh-weekdays-wrap" class="form-group hidden">
           <label>Select Particular Days</label>
           <div class="weekday-pills">
@@ -219,6 +229,8 @@ function openLinkHabitModal(goal, allHabits, onSaved) {
             weekly_target: 3,
             monthly_target: 10,
             goal_id: goal.id,
+            target_time: body.querySelector('#nh-start-time').value,
+            target_end_time: body.querySelector('#nh-end-time').value,
             start_date: localTodayStr(),
           });
           showToast('Habit created & linked', 'success');
