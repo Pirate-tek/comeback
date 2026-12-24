@@ -951,17 +951,24 @@ body.focus-mode .focus-hide { display: none !important; }
   color: #93c5fd;
 }
 
-/* Goal Filter Tabs in Habits (card/tile look) */
+/* Habits Split Layout (Main List + Right Vertical Goal Tabs) */
+.habits-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 16px;
+  align-items: start;
+}
+.habits-main { min-width: 0; }
+
+/* Goal Filter Tabs in Habits (vertical right rail on desktop) */
 .goal-tabs {
   display: flex;
-  align-items: stretch;
+  flex-direction: column;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
 }
 .goal-tab {
-  flex: 1 1 120px;
-  min-height: 50px;
+  width: 100%;
+  min-height: 44px;
   padding: 8px 14px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
@@ -972,8 +979,8 @@ body.focus-mode .focus-hide { display: none !important; }
   cursor: pointer;
   display: flex;
   align-items: center;
-  justify-content: center;
-  text-align: center;
+  justify-content: flex-start;
+  text-align: left;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .goal-tab:hover { background: var(--surface-2); color: var(--text); }
@@ -983,8 +990,18 @@ body.focus-mode .focus-hide { display: none !important; }
   color: #93c5fd;
 }
 .goal-tab.dot-tab {
-  flex: 0 0 48px;
+  justify-content: center;
   font-size: 18px;
+}
+@media (max-width: 900px) {
+  .habits-layout { grid-template-columns: 1fr; }
+  .goal-tabs {
+    order: -1;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .goal-tab { width: auto; flex: 1 1 110px; justify-content: center; text-align: center; }
+  .goal-tab.dot-tab { flex: 0 0 46px; }
 }
 
 /* =========================================================
