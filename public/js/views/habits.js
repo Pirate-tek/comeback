@@ -437,7 +437,9 @@ export async function renderHabits(container) {
   const cachedG = getCached('/goals');
 
   const draw = ([data, goalsData]) => {
-    const goals = (goalsData.goals || []).filter((g) => g.status === 'active');
+    const goals = (goalsData.goals || []).filter(
+      (g) => g.status === 'active' && (!g.start_date || g.start_date <= selectedDate)
+    );
     const existingCategories = data.habits.map((h) => h.category).filter(Boolean);
 
     const dayFiltered = showAllHabits
