@@ -1058,11 +1058,16 @@ body.focus-mode .focus-hide { display: none !important; }
     border-left: none;
     border-bottom: 1px solid var(--border);
     flex-direction: row;
-    flex-wrap: wrap;
-    padding: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding: 8px 10px;
   }
-  .rail-heading { width: 100%; padding: 0 4px 4px; }
-  .rail-item { width: auto; flex: 1 1 auto; }
+  .habits-split-rail::-webkit-scrollbar { display: none; }
+  .rail-heading { display: none; }
+  .rail-item { width: auto; flex: 0 0 auto; white-space: nowrap; }
 }
 
 /* =========================================================
