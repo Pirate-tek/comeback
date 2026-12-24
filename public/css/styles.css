@@ -845,20 +845,21 @@ textarea { min-height: 76px; resize: vertical; }
 .action-menu-item.danger { color: #fca5a5; }
 .action-menu-item.danger:hover { background: var(--red-dim); }
 
-/* 7-Day Interactive Week Strip */
+/* 7-Day Interactive Week Strip (compact pill look) */
 .week-strip {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  display: flex;
+  align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
   margin-bottom: 14px;
 }
 .week-pill {
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 8px 4px;
-  border-radius: var(--radius-sm);
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
@@ -873,7 +874,7 @@ textarea { min-height: 76px; resize: vertical; }
 }
 .week-pill.is-today .week-pill-day { color: var(--green); font-weight: 700; }
 .week-pill-day { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
-.week-pill-num { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.week-pill-num { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .week-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--border); }
 .week-pill-dot.all { background: var(--green); }
 .week-pill-dot.partial { background: var(--amber); }
@@ -950,24 +951,29 @@ body.focus-mode .focus-hide { display: none !important; }
   color: #93c5fd;
 }
 
-/* Goal Filter Tabs in Habits */
+/* Goal Filter Tabs in Habits (card/tile look) */
 .goal-tabs {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: stretch;
+  gap: 8px;
   flex-wrap: wrap;
   margin-bottom: 12px;
 }
 .goal-tab {
-  min-height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
+  flex: 1 1 120px;
+  min-height: 50px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
 .goal-tab:hover { background: var(--surface-2); color: var(--text); }
@@ -975,6 +981,10 @@ body.focus-mode .focus-hide { display: none !important; }
   background: var(--accent-dim);
   border-color: var(--accent);
   color: #93c5fd;
+}
+.goal-tab.dot-tab {
+  flex: 0 0 48px;
+  font-size: 18px;
 }
 
 /* =========================================================

@@ -480,6 +480,22 @@ export async function renderHabits(container) {
         </div>
       </div>
 
+      <div class="goal-tabs">
+        ${
+          unlinkedCount > 0 || goals.length === 0
+            ? `<button type="button" class="goal-tab dot-tab ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked" title="General habits (${unlinkedCount})">•</button>`
+            : ''
+        }
+        ${goals
+          .map((g) => {
+            const cnt = dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)).length;
+            return `<button type="button" class="goal-tab ${selectedGoalTab === String(g.id) ? 'active' : ''}" data-goal-tab="${g.id}">
+              ${esc(g.title)} (${cnt})
+            </button>`;
+          })
+          .join('')}
+      </div>
+
       <div class="week-strip">
         ${(() => {
           const today = localTodayStr();
@@ -499,22 +515,6 @@ export async function renderHabits(container) {
             })
             .join('');
         })()}
-      </div>
-
-      <div class="goal-tabs">
-        ${
-          unlinkedCount > 0 || goals.length === 0
-            ? `<button type="button" class="goal-tab ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked" title="General habits (${unlinkedCount})" style="padding:0 10px;font-weight:700">•</button>`
-            : ''
-        }
-        ${goals
-          .map((g) => {
-            const cnt = dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)).length;
-            return `<button type="button" class="goal-tab ${selectedGoalTab === String(g.id) ? 'active' : ''}" data-goal-tab="${g.id}">
-              ${esc(g.title)} (${cnt})
-            </button>`;
-          })
-          .join('')}
       </div>
 
       <div class="item-list" id="habits-list">
