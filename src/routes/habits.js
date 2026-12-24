@@ -161,7 +161,7 @@ router.post('/habits', async (req, res) => {
     const anchorCue = String(req.body.anchor_cue || '').trim();
     const halfLifeDays = Math.min(14, Math.max(1, parseInt(req.body.half_life_days, 10) || 3));
     const trackTime = Boolean(req.body.track_time);
-    const targetTime = trackTime ? normalizeTimeStr(req.body.target_time) : '';
+    const targetTime = normalizeTimeStr(req.body.target_time);
 
     if (!name) {
       return res.status(400).json({ error: 'Habit name is required' });
@@ -331,9 +331,7 @@ router.patch('/habits/:id', async (req, res) => {
       req.body.track_time !== undefined ? Boolean(req.body.track_time) : Boolean(habit.track_time);
     const targetTime =
       req.body.target_time !== undefined
-        ? trackTime
-          ? normalizeTimeStr(req.body.target_time)
-          : ''
+        ? normalizeTimeStr(req.body.target_time)
         : habit.target_time || '';
 
     const updated = await db.queryOne(

@@ -23,6 +23,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 let selectedDate = localTodayStr();
 let showArchived = false;
 let showAllHabits = false;
+let selectedGoalTab = 'all';
 
 function getSunSatWeekDays(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -79,17 +80,23 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
         <label for="h-start">Start Date</label>
         <input id="h-start" type="date" required value="${esc(habit?.start_date || localTodayStr())}" />
       </div>
-      <div class="form-group">
-        <label for="h-goal">Linked Long-Term Goal (optional)</label>
-        <select id="h-goal">
-          <option value="">None</option>
-          ${goals
-      .map(
-        (g) =>
-          `<option value="${g.id}" ${Number(habit?.goal_id) === Number(g.id) ? 'selected' : ''}>${esc(g.title)}</option>`
-      )
-      .join('')}
-        </select>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="h-goal">Linked Long-Term Goal (optional)</label>
+          <select id="h-goal">
+            <option value="">None</option>
+            ${goals
+        .map(
+          (g) =>
+            `<option value="${g.id}" ${Number(habit?.goal_id) === Number(g.id) ? 'selected' : ''}>${esc(g.title)}</option>`
+        )
+        .join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="h-target-time">Scheduled Time (optional)</label>
+          <input id="h-target-time" type="time" value="${esc(habit?.target_time || '')}" />
+        </div>
       </div>
       <div class="form-group">
         <label for="h-freq">Frequency</label>
@@ -146,12 +153,8 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
       <div class="card" style="padding:12px;background:var(--bg)">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;font-weight:600">
           <input id="h-track-time" type="checkbox" ${habit?.track_time ? 'checked' : ''} style="width:auto;min-height:auto" />
-          Log exact check-in time (e.g. Wake-Up Time)
+          Log exact check-in timestamp (e.g. Wake-Up Time)
         </label>
-        <div id="h-target-time-wrap" class="form-group ${habit?.track_time ? '' : 'hidden'}" style="margin-top:10px">
-          <label for="h-target-time">Target Time (optional)</label>
-          <input id="h-target-time" type="time" value="${esc(habit?.target_time || '')}" />
-        </div>
       </div>
       <div id="h-error" class="form-error hidden"></div>
       <div style="display:flex;justify-content:flex-end;gap:8px">
@@ -175,10 +178,6 @@ function openHabitModal(habit, { goals, existingCategories }, onSaved) {
 
       body.querySelectorAll('.day-pill').forEach((pill) => {
         pill.addEventListener('click', () => pill.classList.toggle('active'));
-      });
-
-      body.querySelector('#h-track-time').addEventListener('change', (e) => {
-        body.querySelector('#h-target-time-wrap').classList.toggle('hidden', !e.target.checked);
       });
 
       body.querySelector('#h-cancel').addEventListener('click', closeModal);
@@ -382,9 +381,17 @@ export async function renderHabits(container) {
     const goals = goalsData.goals || [];
     const existingCategories = data.habits.map((h) => h.category).filter(Boolean);
 
-    const visibleHabits = showAllHabits
+    const dayFiltered = showAllHabits
       ? data.habits
       : data.habits.filter((h) => h.status === 'archived' || h.scheduledToday);
+
+    const visibleHabits = dayFiltered.filter((h) => {
+      if (selectedGoalTab === 'all') return true;
+      if (selectedGoalTab === 'unlinked') return !h.goal_id;
+      return String(h.goal_id) === selectedGoalTab;
+    });
+
+    const unlinkedCount = dayFiltered.filter((h) => !h.goal_id).length;
 
     container.innerHTML = `
       <div class="page-header">
@@ -398,12 +405,32 @@ export async function renderHabits(container) {
           </p>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <input id="habit-date-picker" type="date" value="${esc(selectedDate)}" style="width:auto" />
           <button type="button" class="btn btn-sm" id="toggle-archived-btn" title="Tap: toggle archived · Hold 5s: show all habits">
             ${showAllHabits ? 'Exit All Habits' : showArchived ? 'Hide Archived' : 'Show Archived'}
           </button>
           <button type="button" class="btn btn-primary btn-sm" id="add-habit-btn">+ New Habit</button>
         </div>
+      </div>
+
+      <div class="goal-tabs">
+        <button type="button" class="goal-tab ${selectedGoalTab === 'all' ? 'active' : ''}" data-goal-tab="all">
+          All (${dayFiltered.length})
+        </button>
+        ${goals
+          .map((g) => {
+            const cnt = dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)).length;
+            return `<button type="button" class="goal-tab ${selectedGoalTab === String(g.id) ? 'active' : ''}" data-goal-tab="${g.id}">
+              ${esc(g.title)} (${cnt})
+            </button>`;
+          })
+          .join('')}
+        ${
+          unlinkedCount > 0
+            ? `<button type="button" class="goal-tab ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked">
+                General (${unlinkedCount})
+              </button>`
+            : ''
+        }
       </div>
 
       <div class="week-strip">
@@ -452,6 +479,7 @@ export async function renderHabits(container) {
                     </div>
                     <div class="item-meta">
                       <span>${esc(formatFreq(h))}</span>
+                      ${h.target_time ? `<span class="mono">At ${esc(h.target_time)}</span>` : ''}
                       ${h.anchor_cue ? `<span>Cue: ${esc(h.anchor_cue)}</span>` : ''}
                       ${h.track_time && h.completedToday && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                       <span>Streak: <strong class="num">${h.currentStreak}</strong> (Best: ${h.longestStreak})</span>
@@ -470,11 +498,11 @@ export async function renderHabits(container) {
       </div>
     `;
 
-    container.querySelector('#habit-date-picker').addEventListener('change', (e) => {
-      if (e.target.value) {
-        selectedDate = e.target.value;
+    container.querySelectorAll('[data-goal-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedGoalTab = btn.dataset.goalTab;
         renderHabits(container);
-      }
+      });
     });
 
     container.querySelectorAll('[data-week-date]').forEach((btn) => {

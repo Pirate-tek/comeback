@@ -38,13 +38,43 @@ function getDayElapsedInfo() {
   };
 }
 
-function pickFocusItem(data) {
+function sortHabitsBySchedule(habits, nowHHMM) {
+  return [...habits].sort((a, b) => {
+    const aGroup = a.completed ? 2 : a.target_time && a.target_time < nowHHMM ? 1 : 0;
+    const bGroup = b.completed ? 2 : b.target_time && b.target_time < nowHHMM ? 1 : 0;
+    if (aGroup !== bGroup) return aGroup - bGroup;
+
+    const aTime = a.target_time || '99:99';
+    const bTime = b.target_time || '99:99';
+    if (aTime !== bTime) return aTime.localeCompare(bTime);
+    return 0;
+  });
+}
+
+function pickFocusItem(data, nowHHMM) {
   const highTask = (data.tasks || []).find((t) => t.status === 'pending' && t.priority === 'high');
   if (highTask) return { type: 'task', item: highTask, label: 'Must-Do ToDo' };
+
+  const sorted = sortHabitsBySchedule(data.habits || [], nowHHMM);
+  const activeUpcomingHabit = sorted.find(
+    (h) => !h.completed && (!h.target_time || h.target_time >= nowHHMM)
+  );
+  if (activeUpcomingHabit) {
+    return {
+      type: 'habit',
+      item: activeUpcomingHabit,
+      label: activeUpcomingHabit.target_time
+        ? `Scheduled ${activeUpcomingHabit.target_time}`
+        : 'Next Habit',
+    };
+  }
+
   const pendingTask = (data.tasks || []).find((t) => t.status === 'pending');
   if (pendingTask) return { type: 'task', item: pendingTask, label: 'Pending ToDo' };
-  const pendingHabit = (data.habits || []).find((h) => !h.completed);
-  if (pendingHabit) return { type: 'habit', item: pendingHabit, label: 'Next Habit' };
+
+  const passedHabit = sorted.find((h) => !h.completed);
+  if (passedHabit) return { type: 'habit', item: passedHabit, label: `Catch Up (${passedHabit.target_time})` };
+
   return null;
 }
 
@@ -58,7 +88,9 @@ export async function renderDashboard(container, { navigate }) {
       (data) => {
         const priorityLabel = { high: 'Must Do', medium: 'Should Do', low: 'Could Do' };
         const dayInfo = getDayElapsedInfo();
-        const focus = pickFocusItem(data);
+        const nowHHMM = dayInfo.timeStr;
+        const focus = pickFocusItem(data, nowHHMM);
+        const orderedHabits = sortHabitsBySchedule(data.habits || [], nowHHMM);
 
     container.innerHTML = `
       <div class="page-header">
@@ -144,11 +176,13 @@ export async function renderDashboard(container, { navigate }) {
             <button type="button" class="btn btn-ghost btn-sm" data-nav="habits">Manage →</button>
           </div>
           <div class="item-list dash-scroll-list" id="dash-habits-list">
-            ${data.habits.length === 0
+            ${orderedHabits.length === 0
         ? '<div class="empty-state">No habits scheduled today. Add one in Habits.</div>'
-        : data.habits
+        : orderedHabits
           .map(
-            (h) => `
+            (h) => {
+              const windowPassed = !h.completed && Boolean(h.target_time) && h.target_time < nowHHMM;
+              return `
                   <div class="item-row ${h.completed ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}">
                     <div class="item-left">
                       <button type="button" class="check-btn ${h.completed ? 'checked' : ''}" data-toggle-habit="${h.id}" aria-label="Toggle ${esc(h.name)}">
@@ -160,13 +194,15 @@ export async function renderDashboard(container, { navigate }) {
                           ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
                         </div>
                         <div class="item-meta">
+                          ${h.target_time ? `<span class="mono" style="color:${windowPassed ? 'var(--amber)' : 'var(--muted)'}">${windowPassed ? `Passed ${esc(h.target_time)}` : `At ${esc(h.target_time)}`}</span>` : ''}
                           ${h.track_time && h.completed && h.loggedTimeToday ? `<span class="mono" style="color:#93c5fd">🕒 ${esc(h.loggedTimeToday)}</span>` : ''}
                           <span>Streak: ${h.currentStreak}d</span>
                         </div>
                       </div>
                     </div>
                     ${h.hasAtomicConfig ? `<button type="button" class="btn btn-ghost btn-sm" data-toggle-atomic="${h.id}" title="Log 2-minute atomic version">⚡</button>` : ''}
-                  </div>`
+                  </div>`;
+            }
           )
           .join('')
       }
