@@ -23,6 +23,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 let selectedDate = localTodayStr();
 let showArchived = false;
 let showAllHabits = false;
+let selectedGoalTab = null;
 
 function getSunSatWeekDays(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -445,6 +446,21 @@ export async function renderHabits(container) {
       ? data.habits
       : data.habits.filter((h) => h.status === 'archived' || h.scheduledToday);
 
+    const unlinkedCount = dayFiltered.filter((h) => !h.goal_id).length;
+
+    if (
+      !selectedGoalTab ||
+      (selectedGoalTab !== 'unlinked' && !goals.some((g) => String(g.id) === selectedGoalTab))
+    ) {
+      selectedGoalTab =
+        unlinkedCount > 0 || goals.length === 0 ? 'unlinked' : String(goals[0].id);
+    }
+
+    const visibleHabits = dayFiltered.filter((h) => {
+      if (selectedGoalTab === 'unlinked') return !h.goal_id;
+      return String(h.goal_id) === selectedGoalTab;
+    });
+
     const renderHabitRow = (h) => `
       <div class="item-row ${h.completedToday ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}"
            ${h.status !== 'archived' ? `${window.matchMedia('(pointer: fine)').matches ? 'draggable="true"' : ''} data-habit-id="${h.id}"` : ''}>
@@ -473,19 +489,6 @@ export async function renderHabits(container) {
         </div>
       </div>`;
 
-    const columns = [];
-    const generalHabits = dayFiltered.filter((h) => !h.goal_id);
-    if (generalHabits.length > 0 || goals.length === 0) {
-      columns.push({ id: 'unlinked', title: '• General', habits: generalHabits });
-    }
-    for (const g of goals) {
-      columns.push({
-        id: String(g.id),
-        title: g.title,
-        habits: dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)),
-      });
-    }
-
     container.innerHTML = `
       <div class="page-header">
         <div>
@@ -505,50 +508,69 @@ export async function renderHabits(container) {
         </div>
       </div>
 
-      <div class="week-strip">
-        ${(() => {
-          const today = localTodayStr();
-          const calCache = getCached(`/calendar?month=${encodeURIComponent(selectedDate.slice(0, 7))}`);
-          const calMap = new Map((calCache?.days || []).map((c) => [c.date, c.indicator]));
-          return getSunSatWeekDays(selectedDate)
-            .map((w) => {
-              const ind = w.date > today ? '' : calMap.get(w.date) || '';
-              return `
-                <button type="button"
-                  class="week-pill ${w.date === selectedDate ? 'active' : ''} ${w.date === today ? 'is-today' : ''}"
-                  data-week-date="${w.date}">
-                  <span class="week-pill-day">${w.dayName}</span>
-                  <span class="week-pill-num">${w.dayNum}</span>
-                  <span class="week-pill-dot ${ind}"></span>
-                </button>`;
-            })
-            .join('');
-        })()}
-      </div>
+      <div class="habits-unified-card">
+        <div class="habits-week-bar">
+          ${(() => {
+            const today = localTodayStr();
+            const calCache = getCached(`/calendar?month=${encodeURIComponent(selectedDate.slice(0, 7))}`);
+            const calMap = new Map((calCache?.days || []).map((c) => [c.date, c.indicator]));
+            return getSunSatWeekDays(selectedDate)
+              .map((w) => {
+                const ind = w.date > today ? '' : calMap.get(w.date) || '';
+                return `
+                  <button type="button"
+                    class="week-pill ${w.date === selectedDate ? 'active' : ''} ${w.date === today ? 'is-today' : ''}"
+                    data-week-date="${w.date}">
+                    <span class="week-pill-day">${w.dayName}</span>
+                    <span class="week-pill-num">${w.dayNum}</span>
+                    <span class="week-pill-dot ${ind}"></span>
+                  </button>`;
+              })
+              .join('');
+          })()}
+        </div>
 
-      <div class="habits-board" id="habits-board">
-        ${columns
-          .map((col) => {
-            const doneCnt = col.habits.filter((h) => h.completedToday).length;
-            const allDone = col.habits.length > 0 && doneCnt === col.habits.length;
-            return `
-              <section class="habit-col">
-                <div class="habit-col-header">
-                  <h2 class="habit-col-title">${esc(col.title)}</h2>
-                  <span class="badge mono ${allDone ? 'badge-green' : ''}">${doneCnt}/${col.habits.length}</span>
-                </div>
-                <div class="item-list" data-col-list="${col.id}">
-                  ${
-                    col.habits.length === 0
-                      ? '<div class="muted" style="font-size:12.5px;padding:8px 0">No habits scheduled today.</div>'
-                      : col.habits.map(renderHabitRow).join('')
-                  }
-                </div>
-              </section>`;
-          })
-          .join('')}
+        <div class="habits-split">
+          <div class="habits-split-main">
+            <div class="item-list" id="habits-list">
+              ${
+                visibleHabits.length === 0
+                  ? '<div class="empty-state">No habits scheduled for this goal today.</div>'
+                  : visibleHabits.map(renderHabitRow).join('')
+              }
+            </div>
+          </div>
+
+          <aside class="habits-split-rail" aria-label="Goals">
+            <div class="rail-heading">Goals</div>
+            ${
+              unlinkedCount > 0 || goals.length === 0
+                ? `<button type="button" class="rail-item ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked">
+                     <span class="rail-item-label">• General</span>
+                     <span class="rail-count">${unlinkedCount}</span>
+                   </button>`
+                : ''
+            }
+            ${goals
+              .map((g) => {
+                const cnt = dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)).length;
+                return `<button type="button" class="rail-item ${selectedGoalTab === String(g.id) ? 'active' : ''}" data-goal-tab="${g.id}">
+                  <span class="rail-item-label">${esc(g.title)}</span>
+                  <span class="rail-count">${cnt}</span>
+                </button>`;
+              })
+              .join('')}
+          </aside>
+        </div>
       </div>
     `;
+
+    container.querySelectorAll('[data-goal-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedGoalTab = btn.dataset.goalTab;
+        renderHabits(container);
+      });
+    });
 
     container.querySelectorAll('[data-week-date]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -713,13 +735,13 @@ export async function renderHabits(container) {
       });
     });
 
-    // Invisible drag-and-drop reordering per column (desktop + touch)
-    const boardEl = container.querySelector('#habits-board');
-    if (boardEl) {
+    // Invisible drag-and-drop reordering (desktop + touch)
+    const listEl = container.querySelector('#habits-list');
+    if (listEl) {
       let draggedEl = null;
 
       const persistOrder = async () => {
-        const ids = [...boardEl.querySelectorAll('[data-habit-id]')].map((el) =>
+        const ids = [...listEl.querySelectorAll('[data-habit-id]')].map((el) =>
           Number(el.dataset.habitId)
         );
         if (ids.length > 1) {
@@ -731,8 +753,7 @@ export async function renderHabits(container) {
         }
       };
 
-      boardEl.querySelectorAll('[data-col-list]').forEach((listEl) => {
-        listEl.querySelectorAll('[data-habit-id]').forEach((row) => {
+      listEl.querySelectorAll('[data-habit-id]').forEach((row) => {
           row.addEventListener('dragstart', (e) => {
             if (e.target.closest('button, input')) {
               e.preventDefault();
@@ -744,7 +765,7 @@ export async function renderHabits(container) {
           });
 
           row.addEventListener('dragover', (e) => {
-            if (!draggedEl || draggedEl === row || draggedEl.parentElement !== listEl) return;
+            if (!draggedEl || draggedEl === row) return;
             e.preventDefault();
             const rect = row.getBoundingClientRect();
             const after = e.clientY > rect.top + rect.height / 2;
@@ -878,7 +899,6 @@ export async function renderHabits(container) {
           row.addEventListener('touchend', endTouch);
           row.addEventListener('touchcancel', endTouch);
         });
-      });
     }
   };
 

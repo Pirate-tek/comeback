@@ -951,40 +951,118 @@ body.focus-mode .focus-hide { display: none !important; }
   color: #93c5fd;
 }
 
-/* Habits Kanban Board (Columns by Goal) */
-.habits-board {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-  gap: 14px;
-  align-items: start;
-}
-.habit-col {
+/* Unified Split Card (Notion / Linear style) */
+.habits-unified-card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 14px;
   box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
-.habit-col-header {
+.habits-week-bar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(22, 29, 44, 0.45);
+}
+.habits-week-bar .week-pill {
+  justify-content: center;
+  min-height: 36px;
+  background: var(--bg);
+}
+.habits-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 235px;
+  min-height: 320px;
+}
+.habits-split-main {
+  padding: 14px;
+  min-width: 0;
+}
+.habits-split-rail {
+  border-left: 1px solid var(--border);
+  background: rgba(9, 12, 18, 0.35);
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rail-heading {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 4px 10px 6px;
+}
+.rail-item {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 10px;
-  margin-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  text-align: left;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
-.habit-col-title {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+.rail-item:hover { background: var(--surface-2); color: var(--text); }
+.rail-item.active {
+  background: var(--accent-dim);
+  border-color: rgba(59, 130, 246, 0.3);
+  color: #93c5fd;
+  font-weight: 600;
+}
+.rail-item-label {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.rail-count {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.rail-item.active .rail-count {
+  background: rgba(59, 130, 246, 0.25);
+  color: #bfdbfe;
+}
 @media (max-width: 768px) {
-  .habits-board { grid-template-columns: 1fr; }
+  .habits-week-bar {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    padding: 10px 8px;
+  }
+  .habits-week-bar .week-pill {
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 2px;
+    min-height: 44px;
+  }
+  .habits-split { grid-template-columns: 1fr; }
+  .habits-split-rail {
+    order: -1;
+    border-left: none;
+    border-bottom: 1px solid var(--border);
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 10px;
+  }
+  .rail-heading { width: 100%; padding: 0 4px 4px; }
+  .rail-item { width: auto; flex: 1 1 auto; }
 }
 
 /* =========================================================
