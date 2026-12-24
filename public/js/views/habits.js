@@ -23,7 +23,6 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 let selectedDate = localTodayStr();
 let showArchived = false;
 let showAllHabits = false;
-let selectedGoalTab = null;
 
 function getSunSatWeekDays(dateStr) {
   const [y, m, d] = dateStr.split('-').map(Number);
@@ -446,20 +445,46 @@ export async function renderHabits(container) {
       ? data.habits
       : data.habits.filter((h) => h.status === 'archived' || h.scheduledToday);
 
-    const unlinkedCount = dayFiltered.filter((h) => !h.goal_id).length;
+    const renderHabitRow = (h) => `
+      <div class="item-row ${h.completedToday ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}"
+           ${h.status !== 'archived' ? `${window.matchMedia('(pointer: fine)').matches ? 'draggable="true"' : ''} data-habit-id="${h.id}"` : ''}>
+        <div class="item-left">
+          <button type="button"
+            class="check-btn ${h.completedToday ? 'checked' : ''}"
+            data-toggle="${h.id}"
+            ${h.status === 'archived' || selectedDate < h.start_date ? 'disabled' : ''}
+            title="${selectedDate < h.start_date ? 'Before habit start date' : 'Toggle completion'}">
+            ${h.completedToday ? '✓' : ''}
+          </button>
+          <div class="item-text">
+            <div class="item-title">
+              ${esc(h.name)}
+              ${h.status === 'archived' ? '<span class="badge">Archived</span>' : ''}
+              ${h.swappedTask ? `<span class="badge badge-medium">⇄ ${esc(h.swappedTask.title)}</span>` : ''}
+            </div>
+            <div class="item-meta">
+              <span>Streak: <strong class="num">${h.currentStreak}d</strong></span>
+            </div>
+          </div>
+        </div>
+        <div class="item-actions">
+          ${h.status !== 'archived' && h.hasAtomicConfig ? `<button type="button" class="btn btn-ghost btn-sm" data-atomic="${h.id}" title="${esc(h.atomic_version || 'Log 2-minute atomic version')}">⚡</button>` : ''}
+          <button type="button" class="btn btn-ghost btn-sm" data-habit-menu="${h.id}" aria-label="Habit actions">⋯</button>
+        </div>
+      </div>`;
 
-    if (
-      !selectedGoalTab ||
-      (selectedGoalTab !== 'unlinked' && !goals.some((g) => String(g.id) === selectedGoalTab))
-    ) {
-      selectedGoalTab =
-        unlinkedCount > 0 || goals.length === 0 ? 'unlinked' : String(goals[0].id);
+    const columns = [];
+    const generalHabits = dayFiltered.filter((h) => !h.goal_id);
+    if (generalHabits.length > 0 || goals.length === 0) {
+      columns.push({ id: 'unlinked', title: '• General', habits: generalHabits });
     }
-
-    const visibleHabits = dayFiltered.filter((h) => {
-      if (selectedGoalTab === 'unlinked') return !h.goal_id;
-      return String(h.goal_id) === selectedGoalTab;
-    });
+    for (const g of goals) {
+      columns.push({
+        id: String(g.id),
+        title: g.title,
+        habits: dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)),
+      });
+    }
 
     container.innerHTML = `
       <div class="page-header">
@@ -501,71 +526,29 @@ export async function renderHabits(container) {
         })()}
       </div>
 
-      <div class="habits-layout">
-        <div class="habits-main">
-          <div class="item-list" id="habits-list">
-            ${visibleHabits.length === 0
-        ? '<div class="empty-state">No habits scheduled for this day. Create one or pick another date.</div>'
-        : visibleHabits
-          .map(
-            (h) => `
-              <div class="item-row ${h.completedToday ? 'completed' : ''} ${h.hasAtomicConfig ? 'atomic-habit' : ''} ${h.completionTypeToday === 'atomic' ? 'atomic-done' : ''}"
-                   ${h.status !== 'archived' ? `${window.matchMedia('(pointer: fine)').matches ? 'draggable="true"' : ''} data-habit-id="${h.id}"` : ''}>
-                <div class="item-left">
-                  <button type="button"
-                    class="check-btn ${h.completedToday ? 'checked' : ''}"
-                    data-toggle="${h.id}"
-                    ${h.status === 'archived' || selectedDate < h.start_date ? 'disabled' : ''}
-                    title="${selectedDate < h.start_date ? 'Before habit start date' : 'Toggle completion'}">
-                    ${h.completedToday ? '✓' : ''}
-                  </button>
-                  <div class="item-text">
-                    <div class="item-title">
-                      ${esc(h.name)}
-                      ${h.status === 'archived' ? '<span class="badge">Archived</span>' : ''}
-                      ${h.goal_title ? `<span class="badge badge-low">◎ ${esc(h.goal_title)}</span>` : ''}
-                      ${h.swappedTask ? `<span class="badge badge-medium">⇄ Swapped: ${esc(h.swappedTask.title)}</span>` : ''}
-                    </div>
-                    <div class="item-meta">
-                      <span>Streak: <strong class="num">${h.currentStreak}d</strong></span>
-                    </div>
-                  </div>
+      <div class="habits-board" id="habits-board">
+        ${columns
+          .map((col) => {
+            const doneCnt = col.habits.filter((h) => h.completedToday).length;
+            const allDone = col.habits.length > 0 && doneCnt === col.habits.length;
+            return `
+              <section class="habit-col">
+                <div class="habit-col-header">
+                  <h2 class="habit-col-title">${esc(col.title)}</h2>
+                  <span class="badge mono ${allDone ? 'badge-green' : ''}">${doneCnt}/${col.habits.length}</span>
                 </div>
-                <div class="item-actions">
-                  ${h.status !== 'archived' && h.hasAtomicConfig ? `<button type="button" class="btn btn-ghost btn-sm" data-atomic="${h.id}" title="${esc(h.atomic_version || 'Log 2-minute atomic version')}">⚡</button>` : ''}
-                  <button type="button" class="btn btn-ghost btn-sm" data-habit-menu="${h.id}" aria-label="Habit actions">⋯</button>
+                <div class="item-list" data-col-list="${col.id}">
+                  ${
+                    col.habits.length === 0
+                      ? '<div class="muted" style="font-size:12.5px;padding:8px 0">No habits scheduled today.</div>'
+                      : col.habits.map(renderHabitRow).join('')
+                  }
                 </div>
-              </div>`
-          )
-          .join('')
-      }
-          </div>
-        </div>
-
-        <aside class="goal-tabs" aria-label="Filter by Goal">
-          ${
-            unlinkedCount > 0 || goals.length === 0
-              ? `<button type="button" class="goal-tab dot-tab ${selectedGoalTab === 'unlinked' ? 'active' : ''}" data-goal-tab="unlinked" title="General habits (${unlinkedCount})">•</button>`
-              : ''
-          }
-          ${goals
-            .map((g) => {
-              const cnt = dayFiltered.filter((h) => Number(h.goal_id) === Number(g.id)).length;
-              return `<button type="button" class="goal-tab ${selectedGoalTab === String(g.id) ? 'active' : ''}" data-goal-tab="${g.id}">
-                ${esc(g.title)} (${cnt})
-              </button>`;
-            })
-            .join('')}
-        </aside>
+              </section>`;
+          })
+          .join('')}
       </div>
     `;
-
-    container.querySelectorAll('[data-goal-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedGoalTab = btn.dataset.goalTab;
-        renderHabits(container);
-      });
-    });
 
     container.querySelectorAll('[data-week-date]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -730,13 +713,13 @@ export async function renderHabits(container) {
       });
     });
 
-    // Invisible drag-and-drop reordering (desktop + touch)
-    const listEl = container.querySelector('#habits-list');
-    if (listEl) {
+    // Invisible drag-and-drop reordering per column (desktop + touch)
+    const boardEl = container.querySelector('#habits-board');
+    if (boardEl) {
       let draggedEl = null;
 
       const persistOrder = async () => {
-        const ids = [...listEl.querySelectorAll('[data-habit-id]')].map((el) =>
+        const ids = [...boardEl.querySelectorAll('[data-habit-id]')].map((el) =>
           Number(el.dataset.habitId)
         );
         if (ids.length > 1) {
@@ -748,153 +731,153 @@ export async function renderHabits(container) {
         }
       };
 
-      listEl.querySelectorAll('[data-habit-id]').forEach((row) => {
-        row.addEventListener('dragstart', (e) => {
-          if (e.target.closest('button, input')) {
-            e.preventDefault();
-            return;
-          }
-          draggedEl = row;
-          row.classList.add('dragging');
-          e.dataTransfer.effectAllowed = 'move';
-        });
-
-        row.addEventListener('dragover', (e) => {
-          if (!draggedEl || draggedEl === row) return;
-          e.preventDefault();
-          const rect = row.getBoundingClientRect();
-          const after = e.clientY > rect.top + rect.height / 2;
-          listEl.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
-          if (after) {
-            row.after(draggedEl);
-          } else {
-            row.classList.add('drag-over');
-            row.before(draggedEl);
-          }
-        });
-
-        row.addEventListener('drop', (e) => {
-          e.preventDefault();
-        });
-
-        row.addEventListener('dragend', () => {
-          if (draggedEl) draggedEl.classList.remove('dragging');
-          listEl.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
-          draggedEl = null;
-          persistOrder();
-        });
-
-        // Touch hold-and-drag with smooth free-flowing movement & FLIP sibling glide
-        let touchTimer = null;
-        let touchDragging = false;
-        let startX = 0;
-        let startY = 0;
-        let dragOriginY = 0;
-
-        const animateSwap = (sibling, moveFn) => {
-          const sibBefore = sibling.getBoundingClientRect().top;
-          const selfBefore = row.getBoundingClientRect().top;
-          moveFn();
-          const sibAfter = sibling.getBoundingClientRect().top;
-          const selfAfter = row.getBoundingClientRect().top;
-
-          // Keep dragged card glued under the finger after DOM swap
-          dragOriginY += selfAfter - selfBefore;
-
-          // Smoothly glide the displaced sibling into its new slot (FLIP)
-          const sibDelta = sibBefore - sibAfter;
-          if (sibDelta !== 0) {
-            sibling.style.transition = 'none';
-            sibling.style.transform = `translate3d(0, ${sibDelta}px, 0)`;
-            requestAnimationFrame(() => {
-              sibling.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0, 1)';
-              sibling.style.transform = 'translate3d(0, 0, 0)';
-            });
-          }
-        };
-
-        row.addEventListener('contextmenu', (e) => {
-          if (touchDragging || touchTimer) e.preventDefault();
-        });
-
-        row.addEventListener(
-          'touchstart',
-          (e) => {
-            if (e.target.closest('button, input') || e.touches.length !== 1) return;
-            startX = e.touches[0].clientX;
-            startY = e.touches[0].clientY;
-            touchTimer = setTimeout(() => {
-              touchDragging = true;
-              draggedEl = row;
-              dragOriginY = startY;
-              row.style.transition = 'none';
-              row.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
-              row.classList.add('dragging');
-              if (navigator.vibrate) navigator.vibrate(20);
-            }, 300);
-          },
-          { passive: true }
-        );
-
-        row.addEventListener(
-          'touchmove',
-          (e) => {
-            if (!touchDragging) {
-              if (touchTimer && e.touches.length === 1) {
-                const dx = Math.abs(e.touches[0].clientX - startX);
-                const dy = Math.abs(e.touches[0].clientY - startY);
-                if (dx > 10 || dy > 10) {
-                  clearTimeout(touchTimer);
-                  touchTimer = null;
-                }
-              }
+      boardEl.querySelectorAll('[data-col-list]').forEach((listEl) => {
+        listEl.querySelectorAll('[data-habit-id]').forEach((row) => {
+          row.addEventListener('dragstart', (e) => {
+            if (e.target.closest('button, input')) {
+              e.preventDefault();
               return;
             }
+            draggedEl = row;
+            row.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+          });
+
+          row.addEventListener('dragover', (e) => {
+            if (!draggedEl || draggedEl === row || draggedEl.parentElement !== listEl) return;
             e.preventDefault();
-            const touchY = e.touches[0].clientY;
-            const dy = touchY - dragOriginY;
-            row.style.transform = `translate3d(0, ${dy}px, 0) scale(1.02)`;
-
-            const siblings = [...listEl.querySelectorAll('[data-habit-id]')].filter(
-              (el) => el !== draggedEl
-            );
-            for (const sib of siblings) {
-              const rect = sib.getBoundingClientRect();
-              const mid = rect.top + rect.height / 2;
-              const isBefore = sib.compareDocumentPosition(draggedEl) & Node.DOCUMENT_POSITION_FOLLOWING;
-              if (isBefore && touchY < mid) {
-                animateSwap(sib, () => sib.before(draggedEl));
-                break;
-              }
-              if (!isBefore && touchY > mid) {
-                animateSwap(sib, () => sib.after(draggedEl));
-                break;
-              }
+            const rect = row.getBoundingClientRect();
+            const after = e.clientY > rect.top + rect.height / 2;
+            listEl.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+            if (after) {
+              row.after(draggedEl);
+            } else {
+              row.classList.add('drag-over');
+              row.before(draggedEl);
             }
-            const updatedDy = touchY - dragOriginY;
-            row.style.transform = `translate3d(0, ${updatedDy}px, 0) scale(1.02)`;
-          },
-          { passive: false }
-        );
+          });
 
-        const endTouch = () => {
-          clearTimeout(touchTimer);
-          touchTimer = null;
-          if (touchDragging) {
-            touchDragging = false;
-            row.style.transition = 'transform 160ms cubic-bezier(0.2, 0, 0, 1)';
-            row.style.transform = 'translate3d(0, 0, 0)';
-            setTimeout(() => {
-              row.classList.remove('dragging');
-              row.style.transition = '';
-              row.style.transform = '';
-            }, 170);
+          row.addEventListener('drop', (e) => {
+            e.preventDefault();
+          });
+
+          row.addEventListener('dragend', () => {
+            if (draggedEl) draggedEl.classList.remove('dragging');
+            listEl.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
             draggedEl = null;
             persistOrder();
-          }
-        };
-        row.addEventListener('touchend', endTouch);
-        row.addEventListener('touchcancel', endTouch);
+          });
+
+          // Touch hold-and-drag with smooth free-flowing movement & FLIP sibling glide
+          let touchTimer = null;
+          let touchDragging = false;
+          let startX = 0;
+          let startY = 0;
+          let dragOriginY = 0;
+
+          const animateSwap = (sibling, moveFn) => {
+            const sibBefore = sibling.getBoundingClientRect().top;
+            const selfBefore = row.getBoundingClientRect().top;
+            moveFn();
+            const sibAfter = sibling.getBoundingClientRect().top;
+            const selfAfter = row.getBoundingClientRect().top;
+
+            dragOriginY += selfAfter - selfBefore;
+
+            const sibDelta = sibBefore - sibAfter;
+            if (sibDelta !== 0) {
+              sibling.style.transition = 'none';
+              sibling.style.transform = `translate3d(0, ${sibDelta}px, 0)`;
+              requestAnimationFrame(() => {
+                sibling.style.transition = 'transform 180ms cubic-bezier(0.2, 0, 0, 1)';
+                sibling.style.transform = 'translate3d(0, 0, 0)';
+              });
+            }
+          };
+
+          row.addEventListener('contextmenu', (e) => {
+            if (touchDragging || touchTimer) e.preventDefault();
+          });
+
+          row.addEventListener(
+            'touchstart',
+            (e) => {
+              if (e.target.closest('button, input') || e.touches.length !== 1) return;
+              startX = e.touches[0].clientX;
+              startY = e.touches[0].clientY;
+              touchTimer = setTimeout(() => {
+                touchDragging = true;
+                draggedEl = row;
+                dragOriginY = startY;
+                row.style.transition = 'none';
+                row.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
+                row.classList.add('dragging');
+                if (navigator.vibrate) navigator.vibrate(20);
+              }, 300);
+            },
+            { passive: true }
+          );
+
+          row.addEventListener(
+            'touchmove',
+            (e) => {
+              if (!touchDragging) {
+                if (touchTimer && e.touches.length === 1) {
+                  const dx = Math.abs(e.touches[0].clientX - startX);
+                  const dy = Math.abs(e.touches[0].clientY - startY);
+                  if (dx > 10 || dy > 10) {
+                    clearTimeout(touchTimer);
+                    touchTimer = null;
+                  }
+                }
+                return;
+              }
+              e.preventDefault();
+              const touchY = e.touches[0].clientY;
+              const dy = touchY - dragOriginY;
+              row.style.transform = `translate3d(0, ${dy}px, 0) scale(1.02)`;
+
+              const siblings = [...listEl.querySelectorAll('[data-habit-id]')].filter(
+                (el) => el !== draggedEl
+              );
+              for (const sib of siblings) {
+                const rect = sib.getBoundingClientRect();
+                const mid = rect.top + rect.height / 2;
+                const isBefore = sib.compareDocumentPosition(draggedEl) & Node.DOCUMENT_POSITION_FOLLOWING;
+                if (isBefore && touchY < mid) {
+                  animateSwap(sib, () => sib.before(draggedEl));
+                  break;
+                }
+                if (!isBefore && touchY > mid) {
+                  animateSwap(sib, () => sib.after(draggedEl));
+                  break;
+                }
+              }
+              const updatedDy = touchY - dragOriginY;
+              row.style.transform = `translate3d(0, ${updatedDy}px, 0) scale(1.02)`;
+            },
+            { passive: false }
+          );
+
+          const endTouch = () => {
+            clearTimeout(touchTimer);
+            touchTimer = null;
+            if (touchDragging) {
+              touchDragging = false;
+              row.style.transition = 'transform 160ms cubic-bezier(0.2, 0, 0, 1)';
+              row.style.transform = 'translate3d(0, 0, 0)';
+              setTimeout(() => {
+                row.classList.remove('dragging');
+                row.style.transition = '';
+                row.style.transform = '';
+              }, 170);
+              draggedEl = null;
+              persistOrder();
+            }
+          };
+          row.addEventListener('touchend', endTouch);
+          row.addEventListener('touchcancel', endTouch);
+        });
       });
     }
   };

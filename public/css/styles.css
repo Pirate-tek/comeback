@@ -951,57 +951,40 @@ body.focus-mode .focus-hide { display: none !important; }
   color: #93c5fd;
 }
 
-/* Habits Split Layout (Main List + Right Vertical Goal Tabs) */
-.habits-layout {
+/* Habits Kanban Board (Columns by Goal) */
+.habits-board {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px;
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 14px;
   align-items: start;
 }
-.habits-main { min-width: 0; }
-
-/* Goal Filter Tabs in Habits (vertical right rail on desktop) */
-.goal-tabs {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.goal-tab {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+.habit-col {
   background: var(--surface);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  box-shadow: var(--shadow-card);
+}
+.habit-col-header {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  text-align: left;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
-.goal-tab:hover { background: var(--surface-2); color: var(--text); }
-.goal-tab.active {
-  background: var(--accent-dim);
-  border-color: var(--accent);
-  color: #93c5fd;
+.habit-col-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.goal-tab.dot-tab {
-  justify-content: center;
-  font-size: 18px;
-}
-@media (max-width: 900px) {
-  .habits-layout { grid-template-columns: 1fr; }
-  .goal-tabs {
-    order: -1;
-    flex-direction: row;
-    flex-wrap: wrap;
-  }
-  .goal-tab { width: auto; flex: 1 1 110px; justify-content: center; text-align: center; }
-  .goal-tab.dot-tab { flex: 0 0 46px; }
+@media (max-width: 768px) {
+  .habits-board { grid-template-columns: 1fr; }
 }
 
 /* =========================================================
